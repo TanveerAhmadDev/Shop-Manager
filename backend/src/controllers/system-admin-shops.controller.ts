@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { pool } from "../config/db.js";
+import { createTrialSubscription } from "../utils/subscription.js";
 
 // Generate a prefix from the shop name.
 // Example: Mardan Furniture House -> MFH
@@ -121,6 +122,9 @@ export const createShop = async (req: Request, res: Response) => {
 
     const createdOwner = ownerResult.rows[0];
 
+    // Create the shop's 14-day trial subscription.
+    const subscription = await createTrialSubscription(client, shop.id);
+
     await client.query("COMMIT");
 
     return res.status(201).json({
@@ -129,6 +133,12 @@ export const createShop = async (req: Request, res: Response) => {
       data: {
         shop,
         owner: createdOwner,
+        subscription: {
+          id: subscription.id,
+          status: subscription.status,
+          trial_starts_at: subscription.trial_starts_at,
+          trial_ends_at: subscription.trial_ends_at,
+        },
       },
     });
   } catch (error: any) {

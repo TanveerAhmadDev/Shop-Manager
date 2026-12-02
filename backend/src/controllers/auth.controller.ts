@@ -8,6 +8,7 @@ import {
   clearAuthCookie,
   type UserRole,
 } from "../utils/jwt.js";
+import { createTrialSubscription } from "../utils/subscription.js";
 
 // REGISTER SHOP OWNER
 export const register = async (req: Request, res: Response): Promise<void> => {
@@ -88,7 +89,10 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
     const user = userResult.rows[0];
 
-    // Commit transaction
+    // Create the shop's 14-day trial subscription.
+    const subscription = await createTrialSubscription(client, shop.id);
+
+    // Commit only after shop, owner and subscription are created.
     await client.query("COMMIT");
     transactionStarted = false;
 
@@ -107,7 +111,12 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       message: "Shop and owner account created successfully.",
       data: {
         ...(isMobileClient && { accessToken: token }),
-
+        subscription: {
+          id: subscription.id,
+          status: subscription.status,
+          trial_starts_at: subscription.trial_starts_at,
+          trial_ends_at: subscription.trial_ends_at,
+        },
         shop: {
           id: shop.id,
           shop_name: shop.shop_name,
