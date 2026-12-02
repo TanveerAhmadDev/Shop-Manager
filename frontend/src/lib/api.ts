@@ -1,14 +1,13 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-// This lets us distinguish server errors (401, 403, 500)
-// from network errors (no internet connection).
+// This lets us distinguish server errors from network errors.
 export class ApiError extends Error {
   status: number;
+  code?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -18,12 +17,8 @@ export async function apiRequest<T>(
   endpoint: string,
   options: ApiOptions = {},
 ): Promise<T> {
-  if (!API_URL) {
-    throw new Error("API URL is not configured.");
-  }
-
-  // A network failure will throw a TypeError here.
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  // Next.js forwards this request to the backend using rewrites.
+  const response = await fetch(`/api/v1${endpoint}`, {
     ...options,
     credentials: "include",
     headers: {
@@ -43,9 +38,25 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    const subscriptionErrors = [
+      "SUBSCRIPTION_EXPIRED",
+      "SUBSCRIPTION_BLOCKED",
+      "SUBSCRIPTION_REQUIRED",
+    ];
+
+    // Redirect the shop owner to the subscription page.
+    if (
+      subscriptionErrors.includes(result.code) &&
+      typeof window !== "undefined" &&
+      window.location.pathname !== "/subscription"
+    ) {
+      window.location.replace("/subscription");
+    }
+
     throw new ApiError(
       result.message || "Something went wrong.",
       response.status,
+      result.code,
     );
   }
 

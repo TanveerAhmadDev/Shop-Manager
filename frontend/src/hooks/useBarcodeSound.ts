@@ -1,12 +1,17 @@
 "use client";
 
 import { useCallback, useRef } from "react";
+import { useSoundPreference } from "@/hooks/use-sound-preference";
 
 export function useBarcodeSound() {
   const audioContextRef = useRef<AudioContext | null>(null);
 
+  const { soundEnabled, soundPreferenceLoaded } = useSoundPreference();
+
   // Initialize audio when the scanner opens.
   const unlockAudio = useCallback(async () => {
+    if (!soundPreferenceLoaded || !soundEnabled) return;
+
     try {
       if (!audioContextRef.current) {
         audioContextRef.current = new AudioContext();
@@ -18,10 +23,9 @@ export function useBarcodeSound() {
     } catch (error) {
       console.error("Unable to initialize scanner sound:", error);
     }
-  }, []);
+  }, [soundEnabled, soundPreferenceLoaded]);
 
-  // Generate a deeper, richer scanner tone.
-
+  // Generate scanner tone.
   const playTone = useCallback(
     (
       frequency: number,
@@ -41,7 +45,6 @@ export function useBarcodeSound() {
       oscillator.type = "triangle";
       oscillator.frequency.setValueAtTime(frequency, startTime);
 
-      // Optional descending pitch.
       if (endFrequency) {
         oscillator.frequency.exponentialRampToValueAtTime(
           endFrequency,
@@ -69,17 +72,21 @@ export function useBarcodeSound() {
     [],
   );
 
-  // Realistic retail POS success beep.
+  // Success beep.
   const playSuccess = useCallback(() => {
+    if (!soundPreferenceLoaded || !soundEnabled) return;
+
     const context = audioContextRef.current;
 
     if (!context || context.state !== "running") return;
 
     playTone(2700, context.currentTime, 0.12, 0.22);
-  }, [playTone]);
+  }, [playTone, soundEnabled, soundPreferenceLoaded]);
 
-  // Low-pitched double "donk" error sound.
+  // Error sound.
   const playError = useCallback(() => {
+    if (!soundPreferenceLoaded || !soundEnabled) return;
+
     const context = audioContextRef.current;
 
     if (!context || context.state !== "running") return;
@@ -88,7 +95,7 @@ export function useBarcodeSound() {
 
     playTone(250, now, 0.18, 0.35, 150);
     playTone(250, now + 0.25, 0.18, 0.35, 150);
-  }, [playTone]);
+  }, [playTone, soundEnabled, soundPreferenceLoaded]);
 
   return {
     unlockAudio,

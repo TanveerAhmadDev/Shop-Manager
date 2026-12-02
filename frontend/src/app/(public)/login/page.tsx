@@ -44,7 +44,7 @@ export default function LoginPage() {
       if (result.success) {
         toast.add({
           title: "Login successful",
-          description: "Welcome back to Furniture Manager.",
+          description: "Welcome back to Shop Manager.",
           type: "success",
         });
 
@@ -78,7 +78,7 @@ export default function LoginPage() {
           </div>
 
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Furniture Manager
+            Shop Manager
           </h1>
 
           <p className="mt-2 text-sm text-muted-foreground">

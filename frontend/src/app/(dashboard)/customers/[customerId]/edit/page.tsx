@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Users, Save, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Users,
+  Save,
+  Loader2,
+  User,
+  Phone,
+  Mail,
+  MapPin,
+} from "lucide-react";
 
 import { apiRequest } from "@/lib/api";
 
@@ -27,6 +36,12 @@ interface CustomerResponse {
   message: string;
   data: Customer;
 }
+
+const inputClass =
+  "w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10";
+
+const secondaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-5 py-2.5 text-sm font-medium text-foreground transition hover:bg-accent";
 
 export default function EditCustomerPage() {
   const params = useParams<{ customerId: string }>();
@@ -125,12 +140,37 @@ export default function EditCustomerPage() {
     }
   };
 
+  // Loading skeleton.
   if (loading) {
     return (
-      <div className="flex min-h-[300px] items-center justify-center">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          Loading customer information...
+      <div className="mx-auto max-w-3xl space-y-6">
+        <div className="space-y-2">
+          <div className="h-4 w-40 animate-pulse rounded bg-muted" />
+          <div className="h-7 w-48 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-64 animate-pulse rounded bg-muted" />
+        </div>
+
+        <div className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-7">
+          <div className="h-5 w-48 animate-pulse rounded bg-muted" />
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div
+                key={index}
+                className={`space-y-2 ${
+                  index === 0 || index === 3 ? "sm:col-span-2" : ""
+                }`}
+              >
+                <div className="h-4 w-28 animate-pulse rounded bg-muted" />
+                <div className="h-11 animate-pulse rounded-lg bg-muted" />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end gap-3 border-t border-border pt-5">
+            <div className="h-10 w-24 animate-pulse rounded-lg bg-muted" />
+            <div className="h-10 w-36 animate-pulse rounded-lg bg-muted" />
+          </div>
         </div>
       </div>
     );
@@ -142,15 +182,15 @@ export default function EditCustomerPage() {
       <div>
         <Link
           href={`/customers/${customerId}`}
-          className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground"
+          className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft size={16} />
           Back to Customer Details
         </Link>
 
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-[#2A6A8B]/10 p-3">
-            <Users className="h-6 w-6 text-[#2A6A8B]" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Users size={23} />
           </div>
 
           <div>
@@ -168,16 +208,23 @@ export default function EditCustomerPage() {
       {/* Form */}
       <form
         onSubmit={handleSubmit}
-        className="space-y-6 rounded-xl border border-border-white p-5 sm:p-7"
+        className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-7"
       >
-        <div>
-          <h2 className="text-base font-semibold text-foreground">
-            Customer Information
-          </h2>
+        {/* Form heading */}
+        <div className="flex items-center gap-3 border-b border-border pb-5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+            <User size={20} />
+          </div>
 
-          <p className="mt-1 text-sm text-muted-foreground">
-            Make changes to the customer's details below.
-          </p>
+          <div>
+            <h2 className="font-semibold text-foreground">
+              Customer Information
+            </h2>
+
+            <p className="mt-1 text-sm text-muted-foreground">
+              Make changes to the customer's details below.
+            </p>
+          </div>
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
@@ -187,19 +234,26 @@ export default function EditCustomerPage() {
               htmlFor="customer_name"
               className="mb-2 block text-sm font-medium text-foreground"
             >
-              Customer Name <span className="text-red-500">*</span>
+              Customer Name <span className="text-destructive">*</span>
             </label>
 
-            <input
-              id="customer_name"
-              name="customer_name"
-              value={formData.customer_name}
-              onChange={handleChange}
-              placeholder="Customer name"
-              required
-              maxLength={150}
-              className="w-full rounded-lg border border-border-3 py-2.5 text-sm outline-none transition focus:border-[#2A6A8B] focus:ring-2 focus:ring-[#2A6A8B]/10"
-            />
+            <div className="relative">
+              <User
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+
+              <input
+                id="customer_name"
+                name="customer_name"
+                value={formData.customer_name}
+                onChange={handleChange}
+                placeholder="Customer name"
+                required
+                maxLength={150}
+                className={`${inputClass} pl-10`}
+              />
+            </div>
           </div>
 
           {/* Phone */}
@@ -211,16 +265,23 @@ export default function EditCustomerPage() {
               Phone Number
             </label>
 
-            <input
-              id="phone"
-              name="phone"
-              type="tel"
-              value={formData.phone}
-              onChange={handleChange}
-              placeholder="03001234567"
-              maxLength={30}
-              className="w-full rounded-lg border border-border-3 py-2.5 text-sm outline-none transition focus:border-[#2A6A8B] focus:ring-2 focus:ring-[#2A6A8B]/10"
-            />
+            <div className="relative">
+              <Phone
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                value={formData.phone}
+                onChange={handleChange}
+                placeholder="03001234567"
+                maxLength={30}
+                className={`${inputClass} pl-10`}
+              />
+            </div>
           </div>
 
           {/* Email */}
@@ -232,16 +293,23 @@ export default function EditCustomerPage() {
               Email Address
             </label>
 
-            <input
-              id="email"
-              name="email"
-              type="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="customer@example.com"
-              maxLength={150}
-              className="w-full rounded-lg border border-border-3 py-2.5 text-sm outline-none transition focus:border-[#2A6A8B] focus:ring-2 focus:ring-[#2A6A8B]/10"
-            />
+            <div className="relative">
+              <Mail
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+
+              <input
+                id="email"
+                name="email"
+                type="email"
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="customer@example.com"
+                maxLength={150}
+                className={`${inputClass} pl-10`}
+              />
+            </div>
           </div>
 
           {/* Address */}
@@ -253,31 +321,38 @@ export default function EditCustomerPage() {
               Address
             </label>
 
-            <textarea
-              id="address"
-              name="address"
-              value={formData.address}
-              onChange={handleChange}
-              placeholder="Enter customer address..."
-              rows={3}
-              maxLength={500}
-              className="w-full resize-none rounded-lg border border-border-3 py-2.5 text-sm outline-none transition focus:border-[#2A6A8B] focus:ring-2 focus:ring-[#2A6A8B]/10"
-            />
+            <div className="relative">
+              <MapPin
+                size={17}
+                className="absolute left-3 top-3 text-muted-foreground"
+              />
+
+              <textarea
+                id="address"
+                name="address"
+                value={formData.address}
+                onChange={handleChange}
+                placeholder="Enter customer address..."
+                rows={3}
+                maxLength={500}
+                className={`${inputClass} resize-none pl-10`}
+              />
+            </div>
           </div>
         </div>
 
         {/* Error */}
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             {error}
           </div>
         )}
 
         {/* Actions */}
-        <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
           <Link
             href={`/customers/${customerId}`}
-            className="rounded-lg border border-border-5 py-2.5 text-center text-sm font-medium text-foreground transition hover:bg-muted"
+            className={secondaryButtonClass}
           >
             Cancel
           </Link>
@@ -285,16 +360,16 @@ export default function EditCustomerPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2A6A8B] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#225873] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 size={16} className="animate-spin" />
                 Updating...
               </>
             ) : (
               <>
-                <Save className="h-4 w-4" />
+                <Save size={16} />
                 Update Customer
               </>
             )}

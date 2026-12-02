@@ -160,46 +160,58 @@ export const getSuppliers = async (
     // Get suppliers and their purchase summaries.
     const result = await pool.query(
       `
-      SELECT
-        s.id,
-        s.supplier_name,
-        s.phone,
-        s.email,
-        s.address,
-        s.notes,
-        s.created_at,
-        s.updated_at,
+  SELECT
+    s.id,
+    s.supplier_name,
+    s.phone,
+    s.email,
+    s.address,
+    s.notes,
+    s.created_at,
+    s.updated_at,
 
-        COALESCE(ps.purchase_count, 0)::int AS purchase_count,
-        COALESCE(ps.total_purchase_amount, 0) AS total_purchase_amount,
-        ps.last_purchase_date
+    COALESCE(ps.purchase_count, 0)::int AS total_purchases,
+    COALESCE(ps.total_purchase_amount, 0) AS total_purchase_amount,
+    ps.last_purchase_date
 
-      FROM suppliers s
+  FROM suppliers s
 
-      LEFT JOIN LATERAL (
-        SELECT
-          COUNT(*)::int AS purchase_count,
-          COALESCE(SUM(p.total_amount), 0) AS total_purchase_amount,
-          MAX(p.purchase_date) AS last_purchase_date
-        FROM purchases p
-        WHERE p.supplier_id = s.id
-          AND p.shop_id = s.shop_id
-          AND p.status = 'received'
-      ) ps ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT
+      COUNT(DISTINCT p.id)::int AS purchase_count,
 
-      WHERE s.shop_id = $1
-        AND (
-          $2 = ''
-          OR s.supplier_name ILIKE $3
-          OR COALESCE(s.phone, '') ILIKE $3
-          OR COALESCE(s.email, '') ILIKE $3
-        )
+      COALESCE(
+        SUM(pi.quantity * pi.unit_purchase_price),
+        0
+      ) AS total_purchase_amount,
 
-      ORDER BY s.created_at DESC
-      LIMIT $4 OFFSET $5
-      `,
+      MAX(p.purchase_date) AS last_purchase_date
+
+    FROM purchases p
+
+    INNER JOIN purchase_items pi
+      ON pi.purchase_id = p.id
+
+    WHERE COALESCE(pi.supplier_id, p.supplier_id) = s.id
+      AND p.shop_id = s.shop_id
+      AND p.status = 'received'
+  ) ps ON TRUE
+
+  WHERE s.shop_id = $1
+    AND (
+      $2 = ''
+      OR s.supplier_name ILIKE $3
+      OR COALESCE(s.phone, '') ILIKE $3
+      OR COALESCE(s.email, '') ILIKE $3
+    )
+
+  ORDER BY s.created_at DESC
+  LIMIT $4 OFFSET $5
+  `,
       [shopId, search, searchValue, limit, offset],
     );
+
+    console.log(result.rows[0]);
 
     const total = countResult.rows[0].total;
 
@@ -257,41 +269,53 @@ export const getSupplierById = async (
       FROM suppliers s
 
       LEFT JOIN LATERAL (
-        SELECT
-          COUNT(*)::int AS purchase_count,
-          COALESCE(SUM(p.total_amount), 0) AS total_purchase_amount,
-          MAX(p.purchase_date) AS last_purchase_date
-        FROM purchases p
-        WHERE p.supplier_id = s.id
-          AND p.shop_id = s.shop_id
-          AND p.status = 'received'
-      ) ps ON TRUE
+  SELECT
+    COUNT(*)::int AS purchase_count,
+    COALESCE(SUM(sp.supplier_amount), 0) AS total_purchase_amount,
+    MAX(sp.purchase_date) AS last_purchase_date
+  FROM (
+    SELECT
+      p.id,
+      p.purchase_date,
+      SUM(pi.quantity * pi.unit_purchase_price) AS supplier_amount
+    FROM purchases p
+    INNER JOIN purchase_items pi
+      ON pi.purchase_id = p.id
+    WHERE COALESCE(pi.supplier_id, p.supplier_id) = s.id
+      AND p.shop_id = s.shop_id
+      AND p.status = 'received'
+    GROUP BY p.id, p.purchase_date
+  ) sp
+) ps ON TRUE
 
-      LEFT JOIN LATERAL (
-        SELECT JSONB_AGG(
-          JSONB_BUILD_OBJECT(
-            'id', recent.id,
-            'purchase_number', recent.purchase_number,
-            'purchase_date', recent.purchase_date,
-            'total_amount', recent.total_amount,
-            'status', recent.status
-          )
-          ORDER BY recent.purchase_date DESC
-        ) AS purchase_history
-        FROM (
-          SELECT
-            p.id,
-            p.purchase_number,
-            p.purchase_date,
-            p.total_amount,
-            p.status
-          FROM purchases p
-          WHERE p.supplier_id = s.id
-            AND p.shop_id = s.shop_id
-          ORDER BY p.purchase_date DESC
-          LIMIT 10
-        ) recent
-      ) ph ON TRUE
+LEFT JOIN LATERAL (
+  SELECT JSONB_AGG(
+    JSONB_BUILD_OBJECT(
+      'id', recent.id,
+      'purchase_number', recent.purchase_number,
+      'purchase_date', recent.purchase_date,
+      'total_amount', recent.supplier_amount,
+      'status', recent.status
+    )
+    ORDER BY recent.purchase_date DESC
+  ) AS purchase_history
+  FROM (
+    SELECT
+      p.id,
+      p.purchase_number,
+      p.purchase_date,
+      p.status,
+      SUM(pi.quantity * pi.unit_purchase_price) AS supplier_amount
+    FROM purchases p
+    INNER JOIN purchase_items pi
+      ON pi.purchase_id = p.id
+    WHERE COALESCE(pi.supplier_id, p.supplier_id) = s.id
+      AND p.shop_id = s.shop_id
+    GROUP BY p.id, p.purchase_number, p.purchase_date, p.status
+    ORDER BY p.purchase_date DESC
+    LIMIT 10
+  ) recent
+) ph ON TRUE
 
       WHERE s.id = $1
         AND s.shop_id = $2

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
+  Settings,
   LayoutDashboard,
   ShoppingCart,
   Package,
@@ -22,6 +23,7 @@ import {
   PackagePlus,
   TrendingUp,
   ChevronDown,
+  CreditCard,
 } from "lucide-react";
 
 import { useLanguage } from "@/context/language-context";
@@ -108,6 +110,16 @@ const navigation: NavigationItem[] = [
       { name: "Sales Report", href: "#", exact: true },
     ],
   },
+  {
+    name: "Subscription",
+    href: "/subscription",
+    icon: CreditCard,
+  },
+  // {
+  //   name: "Settings",
+  //   href: "/settings",
+  //   icon: Settings,
+  // },
 ];
 
 function DashboardLayoutContent({ children }: { children: ReactNode }) {
@@ -137,6 +149,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
       Suppliers: "سپلائرز",
       Expenses: "اخراجات",
       Reports: "رپورٹس",
+      Subscription: "سبسکرپشن",
     };
 
     return translations[name] || name;
@@ -238,7 +251,9 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
 
   const visibleNavigation = navigation.filter((item) => {
     if (user?.role === "helper") {
-      return !["/expenses", "/reports/profit"].includes(item.href);
+      return !["/expenses", "/reports/profit", "/subscription"].includes(
+        item.href,
+      );
     }
 
     return true;
@@ -262,7 +277,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
 
             <div className="min-w-0">
               <h1 className="truncate text-base font-bold tracking-tight text-sidebar-foreground">
-                {isUrdu ? "فرنیچر مینیجر" : "Furniture Manager"}
+                {isUrdu ? "فرنیچر مینیجر" : "Shop Manager"}
               </h1>
 
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -467,7 +482,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
           </button>
 
           <p className="mt-3 text-center text-[10px] text-muted-foreground/60">
-            {isUrdu ? "فرنیچر مینیجر" : "Furniture Manager"} · v1.0
+            {isUrdu ? "فرنیچر مینیجر" : "Shop Manager"} · v1.0
           </p>
         </div>
       </div>

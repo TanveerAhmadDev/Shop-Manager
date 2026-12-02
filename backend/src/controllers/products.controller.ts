@@ -6,12 +6,14 @@ import { pool } from "../config/db.js";
 // --------------------------------------------------
 
 interface ProductBody {
+  id?: string;
   category_id?: string | null;
   product_name?: string;
   description?: string | null;
   brand?: string | null;
   material?: string | null;
   color?: string | null;
+  is_active?: boolean;
 }
 
 const isOptionalText = (value: unknown): boolean => {
@@ -25,8 +27,16 @@ const isOptionalText = (value: unknown): boolean => {
 export const createProduct = async (req: Request, res: Response) => {
   const shopId = req.user?.shopId;
 
-  const { category_id, product_name, description, brand, material, color } =
-    req.body as ProductBody;
+  const {
+    id,
+    category_id,
+    product_name,
+    description,
+    brand,
+    material,
+    color,
+    is_active,
+  } = req.body as ProductBody;
 
   if (!shopId) {
     return res.status(401).json({
@@ -39,6 +49,26 @@ export const createProduct = async (req: Request, res: Response) => {
     return res.status(400).json({
       success: false,
       message: "Product name is required.",
+    });
+  }
+
+  if (
+    id !== undefined &&
+    (typeof id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        id,
+      ))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid product ID.",
+    });
+  }
+
+  if (is_active !== undefined && typeof is_active !== "boolean") {
+    return res.status(400).json({
+      success: false,
+      message: "is_active must be true or false.",
     });
   }
 
@@ -83,8 +113,10 @@ export const createProduct = async (req: Request, res: Response) => {
       }
     }
 
+    // Create or update the product using the same UUID.
     const result = await pool.query(
       `INSERT INTO products (
+        id,
         shop_id,
         category_id,
         product_name,
@@ -94,9 +126,24 @@ export const createProduct = async (req: Request, res: Response) => {
         color,
         is_active
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
-      RETURNING *`,
+      VALUES (
+        COALESCE($1::uuid, gen_random_uuid()),
+        $2, $3, $4, $5, $6, $7, $8, $9
+      )
+      ON CONFLICT (id)
+      DO UPDATE SET
+        category_id = EXCLUDED.category_id,
+        product_name = EXCLUDED.product_name,
+        description = EXCLUDED.description,
+        brand = EXCLUDED.brand,
+        material = EXCLUDED.material,
+        color = EXCLUDED.color,
+        is_active = EXCLUDED.is_active,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE products.shop_id = EXCLUDED.shop_id
+      RETURNING *;`,
       [
+        id || null,
         shopId,
         category_id || null,
         product_name.trim(),
@@ -104,12 +151,20 @@ export const createProduct = async (req: Request, res: Response) => {
         brand?.trim() || null,
         material?.trim() || null,
         color?.trim() || null,
+        is_active ?? true,
       ],
     );
 
-    return res.status(201).json({
+    if (result.rows.length === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "This product ID belongs to another shop.",
+      });
+    }
+
+    return res.status(200).json({
       success: true,
-      message: "Product created successfully.",
+      message: "Product synchronized successfully.",
       data: result.rows[0],
     });
   } catch (error) {
@@ -117,7 +172,7 @@ export const createProduct = async (req: Request, res: Response) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to create product.",
+      message: "Unable to synchronize product.",
     });
   }
 };

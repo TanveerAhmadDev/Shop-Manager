@@ -21,13 +21,13 @@ const features = [
     icon: Package,
     title: "Product Management",
     description:
-      "Organize your furniture products, categories, brands, and product details in one place.",
+      "Organize your products, categories, brands, and product details in one place.",
   },
   {
     icon: Boxes,
     title: "Inventory Tracking",
     description:
-      "Track every furniture item with its own model number, purchase cost, and stock status.",
+      "Track every item with its own model number, purchase cost, and stock status.",
   },
   {
     icon: ShoppingCart,
@@ -86,7 +86,7 @@ export default function LandingPage() {
             </div>
 
             <span className="text-lg font-bold tracking-tight">
-              Furniture Manager
+              Shop Manager
             </span>
           </Link>
 
@@ -132,11 +132,11 @@ export default function LandingPage() {
           <div>
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-2 text-xs font-semibold text-primary">
               <CheckCircle2 size={15} />
-              Smarter furniture shop management
+              Smarter shop management
             </div>
 
             <h1 className="max-w-2xl text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-              Run your furniture business
+              Run your shop
               <span className="text-primary"> the smarter way.</span>
             </h1>
 
@@ -201,7 +201,7 @@ export default function LandingPage() {
 
                 <Image
                   src="/screenshots/products.png"
-                  alt="Furniture Manager products management page"
+                  alt="Shop Manager products management page"
                   width={1440}
                   height={900}
                   priority
@@ -220,7 +220,7 @@ export default function LandingPage() {
 
                   <Image
                     src="/screenshots/inventory.png"
-                    alt="Furniture Manager inventory"
+                    alt="Shop Manager inventory"
                     width={1440}
                     height={900}
                     className="h-24 w-full object-cover object-top sm:h-32"
@@ -234,7 +234,7 @@ export default function LandingPage() {
 
                   <Image
                     src="/screenshots/sales.png"
-                    alt="Furniture Manager sales"
+                    alt="Shop Manager sales"
                     width={1440}
                     height={900}
                     className="h-24 w-full object-cover object-top sm:h-32"
@@ -250,7 +250,7 @@ export default function LandingPage() {
 
                   <Image
                     src="/screenshots/purchases.png"
-                    alt="Furniture Manager purchases"
+                    alt="Shop Manager purchases"
                     width={1440}
                     height={900}
                     className="h-24 w-full object-cover object-top sm:h-32"
@@ -318,7 +318,7 @@ export default function LandingPage() {
             </h2>
 
             <p className="mt-4 leading-7 text-muted-foreground">
-              Organizing your furniture business doesn't have to be complicated.
+              Organizing your business doesn't have to be complicated.
             </p>
           </div>
 
@@ -353,8 +353,8 @@ export default function LandingPage() {
 
           <p className="mx-auto mt-5 max-w-2xl leading-7 text-muted-foreground">
             Choose a plan that matches the way your business works. Whether you
-            manage your shop from one Android phone or multiple devices,
-            Furniture Manager is designed to grow with you.
+            manage your shop from one Android phone or multiple devices, Shop
+            Manager is designed to grow with you.
           </p>
 
           <p className="mt-5 text-sm text-muted-foreground">
@@ -375,7 +375,7 @@ export default function LandingPage() {
       <section className="mx-auto max-w-7xl px-5 py-20 sm:px-8">
         <div className="rounded-3xl bg-primary px-6 py-14 text-center text-primary-foreground sm:px-12 sm:py-16">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Ready to organize your furniture business?
+            Ready to organize your business?
           </h2>
 
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-primary-foreground/80 sm:text-base">
@@ -387,7 +387,7 @@ export default function LandingPage() {
             href="/login"
             className="mt-8 inline-flex items-center gap-2 rounded-xl bg-background px-6 py-3.5 text-sm font-bold text-foreground transition hover:opacity-90"
           >
-            Login to Furniture Manager
+            Login to Shop Manager
             <ArrowRight size={17} />
           </Link>
         </div>
@@ -398,7 +398,7 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-5 py-8 text-center sm:flex-row sm:px-8 sm:text-left">
           <div className="flex items-center gap-2">
             <Package size={19} className="text-primary" />
-            <span className="text-sm font-bold">Furniture Manager</span>
+            <span className="text-sm font-bold">Shop Manager</span>
           </div>
 
           <Link

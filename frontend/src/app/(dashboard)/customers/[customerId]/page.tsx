@@ -100,6 +100,12 @@ const formatDate = (date: string) =>
     year: "numeric",
   });
 
+const inputClass =
+  "w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10";
+
+const secondaryButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
+
 export default function CustomerDetailsPage() {
   const params = useParams<{ customerId: string }>();
   const customerId = params.customerId;
@@ -113,7 +119,6 @@ export default function CustomerDetailsPage() {
 
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
-
   const [referenceNumber, setReferenceNumber] = useState("");
   const [paymentNotes, setPaymentNotes] = useState("");
 
@@ -218,8 +223,6 @@ export default function CustomerDetailsPage() {
           ),
         ]);
 
-        console.log(customerResponse.data);
-
         setCustomer(customerResponse.data);
         setPurchases(purchasesResponse.data.purchases);
       } catch (err) {
@@ -240,20 +243,54 @@ export default function CustomerDetailsPage() {
 
   if (loading) {
     return (
-      <div className="p-6 text-sm text-muted-foreground">
-        Loading customer details...
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <div className="h-7 w-48 animate-pulse rounded-lg bg-muted" />
+          <div className="h-4 w-64 animate-pulse rounded-lg bg-muted" />
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-5">
+          <div className="flex items-center gap-4">
+            <div className="h-14 w-14 animate-pulse rounded-full bg-muted" />
+            <div className="flex-1 space-y-2">
+              <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+              <div className="h-4 w-52 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-12 animate-pulse rounded-lg bg-muted"
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="h-28 animate-pulse rounded-xl border border-border bg-muted/50"
+            />
+          ))}
+        </div>
+
+        <div className="h-64 animate-pulse rounded-xl border border-border bg-muted/50" />
       </div>
     );
   }
 
   if (error || !customer) {
     return (
-      <div className="p-6">
-        <p className="text-sm text-red-500">{error || "Customer not found."}</p>
+      <div className="space-y-4">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+          {error || "Customer not found."}
+        </div>
 
         <Link
           href="/customers"
-          className="mt-4 inline-flex items-center gap-2 text-sm font-medium"
+          className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
         >
           <ArrowLeft size={16} />
           Back to customers
@@ -265,19 +302,21 @@ export default function CustomerDetailsPage() {
   const outstanding = Number(customer.outstanding_balance || 0);
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
+    <div className="space-y-6">
       {/* Page heading */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
             href="/customers"
-            className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+            className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground transition hover:text-foreground"
           >
             <ArrowLeft size={16} />
             Back to customers
           </Link>
 
-          <h1 className="text-2xl font-bold">Customer Details</h1>
+          <h1 className="text-2xl font-bold text-foreground">
+            Customer Details
+          </h1>
 
           <p className="mt-1 text-sm text-muted-foreground">
             View customer information and account history.
@@ -286,7 +325,7 @@ export default function CustomerDetailsPage() {
 
         <Link
           href={`/customers/${customer.id}/edit`}
-          className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium hover:bg-muted"
+          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
         >
           <Edit size={16} />
           Edit Customer
@@ -294,14 +333,16 @@ export default function CustomerDetailsPage() {
       </div>
 
       {/* Customer information */}
-      <div className="rounded-xl border bg-card p-5">
+      <div className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-start gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
             <User size={26} />
           </div>
 
           <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-semibold">{customer.customer_name}</h2>
+            <h2 className="text-xl font-semibold text-foreground">
+              {customer.customer_name}
+            </h2>
 
             <p className="mt-1 text-sm text-muted-foreground">
               Customer since {formatDate(customer.created_at)}
@@ -309,32 +350,32 @@ export default function CustomerDetailsPage() {
           </div>
         </div>
 
-        <div className="mt-5 grid gap-4 border-t pt-5 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="flex items-center gap-3">
-            <Phone size={18} className="text-muted-foreground" />
-            <div>
+        <div className="mt-5 grid gap-5 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex items-start gap-3">
+            <Phone size={18} className="mt-0.5 text-muted-foreground" />
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Phone</p>
-              <p className="text-sm font-medium">
+              <p className="mt-1 break-words text-sm font-medium text-foreground">
                 {customer.phone || "Not provided"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Mail size={18} className="text-muted-foreground" />
-            <div>
+          <div className="flex items-start gap-3">
+            <Mail size={18} className="mt-0.5 text-muted-foreground" />
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Email</p>
-              <p className="text-sm font-medium">
+              <p className="mt-1 break-words text-sm font-medium text-foreground">
                 {customer.email || "Not provided"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <MapPin size={18} className="text-muted-foreground" />
-            <div>
+          <div className="flex items-start gap-3">
+            <MapPin size={18} className="mt-0.5 text-muted-foreground" />
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Address</p>
-              <p className="text-sm font-medium">
+              <p className="mt-1 break-words text-sm font-medium text-foreground">
                 {customer.address || "Not provided"}
               </p>
             </div>
@@ -342,9 +383,9 @@ export default function CustomerDetailsPage() {
         </div>
 
         {customer.notes && (
-          <div className="mt-4 rounded-lg bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground">Notes</p>
-            <p className="mt-1 text-sm">{customer.notes}</p>
+          <div className="mt-5 rounded-lg border border-border bg-muted/40 p-4">
+            <p className="text-xs font-medium text-muted-foreground">Notes</p>
+            <p className="mt-1 text-sm text-foreground">{customer.notes}</p>
           </div>
         )}
       </div>
@@ -379,17 +420,19 @@ export default function CustomerDetailsPage() {
 
       {/* Payment success message */}
       {paymentSuccess && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+        <div className="rounded-lg border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-400">
           {paymentSuccess}
         </div>
       )}
 
       {/* Receive Payment Form */}
       {selectedSale && (
-        <div className="rounded-xl border bg-card p-5">
-          <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-border bg-card p-5">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold">Receive Payment</h2>
+              <h2 className="text-lg font-semibold text-foreground">
+                Receive Payment
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Recording payment for {selectedSale.sale_number}
               </p>
@@ -401,15 +444,15 @@ export default function CustomerDetailsPage() {
                 setSelectedSale(null);
                 setPaymentError("");
               }}
-              className="rounded-lg border px-3 py-2 text-sm hover:bg-muted"
+              className={secondaryButtonClass}
             >
               Cancel
             </button>
           </div>
 
-          <div className="mb-5 rounded-lg bg-muted/50 p-4">
+          <div className="mb-5 rounded-lg border border-border bg-muted/40 p-4">
             <p className="text-sm text-muted-foreground">Remaining balance</p>
-            <p className="mt-1 text-2xl font-bold text-red-600">
+            <p className="mt-1 text-2xl font-bold text-destructive">
               {money(selectedSale.outstanding_balance)}
             </p>
           </div>
@@ -417,7 +460,7 @@ export default function CustomerDetailsPage() {
           <form onSubmit={handleReceivePayment} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-2 block text-sm font-medium">
+                <label className="mb-2 block text-sm font-medium text-foreground">
                   Payment Amount *
                 </label>
                 <input
@@ -429,12 +472,12 @@ export default function CustomerDetailsPage() {
                   value={paymentAmount}
                   onChange={(event) => setPaymentAmount(event.target.value)}
                   placeholder="Enter amount"
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium">
+                <label className="mb-2 block text-sm font-medium text-foreground">
                   Payment Method *
                 </label>
                 <select
@@ -442,7 +485,7 @@ export default function CustomerDetailsPage() {
                   onChange={(event) =>
                     setPaymentMethod(event.target.value as PaymentMethod)
                   }
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary"
+                  className={inputClass}
                 >
                   <option value="cash">Cash</option>
                   <option value="bank">Bank Transfer</option>
@@ -453,7 +496,7 @@ export default function CustomerDetailsPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-2 block text-sm font-medium">
+                <label className="mb-2 block text-sm font-medium text-foreground">
                   Reference Number
                 </label>
                 <input
@@ -461,32 +504,34 @@ export default function CustomerDetailsPage() {
                   value={referenceNumber}
                   onChange={(event) => setReferenceNumber(event.target.value)}
                   placeholder="Transaction ID (optional)"
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary"
+                  className={inputClass}
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-2 block text-sm font-medium">Notes</label>
+                <label className="mb-2 block text-sm font-medium text-foreground">
+                  Notes
+                </label>
                 <textarea
                   value={paymentNotes}
                   onChange={(event) => setPaymentNotes(event.target.value)}
                   rows={3}
                   placeholder="Optional payment notes..."
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary"
+                  className={inputClass}
                 />
               </div>
             </div>
 
             {paymentError && (
-              <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
                 {paymentError}
-              </p>
+              </div>
             )}
 
             <button
               type="submit"
               disabled={savingPayment}
-              className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="inline-flex w-full items-center justify-center rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {savingPayment ? "Recording Payment..." : "Record Payment"}
             </button>
@@ -495,69 +540,77 @@ export default function CustomerDetailsPage() {
       )}
 
       {/* Purchase ledger */}
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
           <div>
-            <h2 className="font-semibold">Purchase Ledger</h2>
+            <h2 className="font-semibold text-foreground">Purchase Ledger</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               All bills and their payment status.
             </p>
           </div>
 
-          <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+          <span className="rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground">
             {purchases.length} bills loaded
           </span>
         </div>
 
         {purchases.length === 0 ? (
           <div className="p-10 text-center">
-            <ShoppingBag size={30} className="mx-auto text-muted-foreground" />
-            <p className="mt-3 font-medium">No purchases yet</p>
+            <ShoppingBag
+              size={32}
+              className="mx-auto text-muted-foreground/50"
+            />
+            <p className="mt-3 font-medium text-foreground">No purchases yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
               Purchases made by this customer will appear here.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-left text-muted-foreground">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted text-xs uppercase text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Bill Number</th>
-                  <th className="px-5 py-3 font-medium">Date</th>
-                  <th className="px-5 py-3 font-medium">Total</th>
-                  <th className="px-5 py-3 font-medium">Paid</th>
-                  <th className="px-5 py-3 font-medium">Due</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Action</th>
+                  <th className="px-5 py-4">Bill Number</th>
+                  <th className="px-5 py-4">Date</th>
+                  <th className="px-5 py-4">Total</th>
+                  <th className="px-5 py-4">Paid</th>
+                  <th className="px-5 py-4">Due</th>
+                  <th className="px-5 py-4">Status</th>
+                  <th className="px-5 py-4">Action</th>
                 </tr>
               </thead>
 
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-border">
                 {purchases.map((purchase) => {
                   const due = Number(purchase.outstanding_balance);
 
                   return (
-                    <tr key={purchase.sale_id}>
-                      <td className="whitespace-nowrap px-5 py-4 font-semibold">
+                    <tr
+                      key={purchase.sale_id}
+                      className="transition-colors hover:bg-muted/50"
+                    >
+                      <td className="whitespace-nowrap px-5 py-4 font-semibold text-foreground">
                         {purchase.sale_number}
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4">
+                      <td className="whitespace-nowrap px-5 py-4 text-muted-foreground">
                         {formatDate(purchase.sale_date)}
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4">
+                      <td className="whitespace-nowrap px-5 py-4 font-medium text-foreground">
                         {money(purchase.total_amount)}
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4 text-green-600">
+                      <td className="whitespace-nowrap px-5 py-4 font-medium text-green-600 dark:text-green-400">
                         {money(purchase.total_paid)}
                       </td>
 
                       <td className="whitespace-nowrap px-5 py-4 font-medium">
                         <span
                           className={
-                            due > 0 ? "text-red-600" : "text-green-600"
+                            due > 0
+                              ? "text-destructive"
+                              : "text-green-600 dark:text-green-400"
                           }
                         >
                           {money(purchase.outstanding_balance)}
@@ -568,8 +621,8 @@ export default function CustomerDetailsPage() {
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                             due > 0
-                              ? "bg-yellow-100 text-yellow-800"
-                              : "bg-green-100 text-green-800"
+                              ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
+                              : "bg-green-500/10 text-green-700 dark:text-green-400"
                           }`}
                         >
                           {due > 0 ? "Partially Paid" : "Paid"}
@@ -597,7 +650,7 @@ export default function CustomerDetailsPage() {
                                 setPaymentError("");
                                 setPaymentSuccess("");
                               }}
-                              className="rounded-md bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20"
+                              className="rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-primary/20"
                             >
                               Receive Payment
                             </button>
@@ -613,11 +666,11 @@ export default function CustomerDetailsPage() {
         )}
       </div>
 
-      {/* Payment history will be connected to a dedicated API next. */}
-      <div className="rounded-xl border bg-card p-5">
+      {/* Payment history */}
+      <div className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-center gap-2">
-          <CalendarDays size={19} />
-          <h2 className="font-semibold">Payment History</h2>
+          <CalendarDays size={19} className="text-muted-foreground" />
+          <h2 className="font-semibold text-foreground">Payment History</h2>
         </div>
 
         <p className="mt-2 text-sm text-muted-foreground">
@@ -642,15 +695,20 @@ function SummaryCard({
   danger?: boolean;
 }) {
   return (
-    <div className="rounded-xl border bg-card p-5">
-      <div className="flex items-center justify-between">
+    <div className="rounded-xl border border-border bg-card p-5">
+      <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">{title}</p>
-        <span className={danger ? "text-red-500" : "text-muted-foreground"}>
+
+        <span className={danger ? "text-destructive" : "text-muted-foreground"}>
           {icon}
         </span>
       </div>
 
-      <p className={`mt-3 text-xl font-bold ${danger ? "text-red-600" : ""}`}>
+      <p
+        className={`mt-3 text-xl font-bold ${
+          danger ? "text-destructive" : "text-foreground"
+        }`}
+      >
         {value}
       </p>
     </div>

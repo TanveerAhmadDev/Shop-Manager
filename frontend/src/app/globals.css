@@ -305,19 +305,6 @@ html[lang="ur"] code {
     display: none !important;
   }
 
-  /* A4 label grid */
-  /* #barcode-print-area .barcode-print-grid {
-    display: grid !important;
-    grid-template-columns: repeat(3, 50mm) !important;
-    grid-auto-rows: 30mm !important;
-    gap: 4.5mm !important;
-    justify-content: center !important;
-    align-content: start !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  } */
-
   /* Exact physical label size */
   #barcode-print-area .barcode-label {
     width: 50mm !important;
@@ -386,6 +373,10 @@ html[lang="ur"] code {
   }
 }
 
+/* =========================================
+   SHOP-MANAGE: 80mm THERMAL INVOICE
+========================================= */
+
 @media print {
   @page {
     size: 80mm auto;
@@ -405,142 +396,74 @@ html[lang="ur"] code {
 
   body {
     display: block !important;
+    overflow: visible !important;
   }
 
-  .no-print {
-    display: none !important;
+  /* Hide the entire application while printing. */
+  body * {
+    visibility: hidden !important;
   }
 
+  /* Show only the invoice and its contents. */
+  .invoice-print,
+  .invoice-print * {
+    visibility: visible !important;
+  }
+
+  /* Position invoice independently of dashboard layout. */
   .invoice-print {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+
     display: block !important;
-    width: 74mm !important;
-    min-width: 74mm !important;
-    max-width: 74mm !important;
-    margin: 0 auto !important;
-    padding: 0 !important;
+    width: 76mm !important;
+    min-width: 76mm !important;
+    max-width: 76mm !important;
+
+    margin: 0 !important;
+    padding: 2mm !important;
+
     box-sizing: border-box !important;
+    overflow: visible !important;
+
     background: #ffffff !important;
     color: #000000 !important;
+
     font-family: Arial, sans-serif !important;
     font-size: 10px !important;
-    line-height: 1.4 !important;
+    line-height: 1.35 !important;
+
+    box-shadow: none !important;
   }
 
-  /* Always force invoice into light mode */
+  /* Force white backgrounds and black text. */
   .invoice-print,
-  .invoice-print *,
-  .invoice-print *::before,
-  .invoice-print *::after {
-    color: #000000 !important;
+  .invoice-print * {
     background-color: #ffffff !important;
     background-image: none !important;
-    color-scheme: light !important;
-    box-shadow: none !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  /* White page background */
-  html,
-  body {
-    background: #ffffff !important;
     color: #000000 !important;
     color-scheme: light !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
-  /* Keep borders visible */
   .invoice-print * {
+    box-sizing: border-box !important;
     border-color: #dddddd !important;
   }
 
-  .invoice-print section {
-    background: #ffffff !important;
-    color: #000000 !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-    break-inside: auto !important;
-  }
-
-  .invoice-print h2 {
-    font-size: 14px !important;
-  }
-
-  .invoice-print h3 {
-    font-size: 12px !important;
-  }
-
-  .invoice-print p,
-  .invoice-print span,
-  .invoice-print th,
-  .invoice-print td {
-    color: #000000 !important;
-    font-size: 10px !important;
-  }
-
-  .invoice-print .text-green-600 {
-    color: #000000 !important;
-  }
-
-  .invoice-print .text-red-600 {
-    color: #000000 !important;
-  }
-
-  .invoice-print .text-orange-600 {
-    color: #000000 !important;
-  }
-
-  .invoice-print .border-border {
-    border-color: #dddddd !important;
-  }
-
-  .invoice-print .bg-muted,
-  .invoice-print .bg-muted\/60,
-  .invoice-print .bg-muted\/50 {
-    background: #fff !important;
-  }
-
-  .invoice-print .p-4,
-  .invoice-print .p-5,
-  .invoice-print .p-6 {
-    padding: 8px !important;
-  }
-
-  .invoice-print .px-4,
-  .invoice-print .px-5 {
-    padding-left: 8px !important;
-    padding-right: 8px !important;
-  }
-
-  .invoice-print .py-4 {
-    padding-top: 6px !important;
-    padding-bottom: 6px !important;
-  }
-
-  .invoice-print .space-y-4 > :not(:first-child) {
-    margin-top: 8px !important;
-  }
-
-  .invoice-print .space-y-3 > :not(:first-child) {
-    margin-top: 6px !important;
-  }
-
-  .invoice-print .gap-3,
-  .invoice-print .gap-4 {
-    gap: 6px !important;
-  }
-
-  .invoice-print .grid {
-    grid-template-columns: 1fr !important;
-  }
-
+  /* Hide the mobile cards. */
   .invoice-print .sm\:hidden {
     display: none !important;
   }
 
-  .invoice-print .hidden {
+  /* Show only the desktop item table. */
+  .invoice-print .hidden.overflow-x-auto {
     display: block !important;
+    overflow: visible !important;
   }
 
   .invoice-print table {
@@ -561,13 +484,89 @@ html[lang="ur"] code {
   .invoice-print tr {
     display: table-row !important;
     break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .invoice-print th,
   .invoice-print td {
     display: table-cell !important;
-    padding: 5px 3px !important;
+    padding: 4px 2px !important;
+    font-size: 9px !important;
     overflow-wrap: anywhere !important;
   }
-}
 
+  /* Invoice sections. */
+  .invoice-print section {
+    margin: 0 0 2mm 0 !important;
+    padding: 2mm !important;
+    border: 1px solid #dddddd !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .invoice-print h2 {
+    font-size: 13px !important;
+  }
+
+  .invoice-print h3 {
+    font-size: 11px !important;
+  }
+
+  .invoice-print p,
+  .invoice-print span,
+  .invoice-print th,
+  .invoice-print td {
+    font-size: 9px !important;
+  }
+
+  /* Compact spacing. */
+  .invoice-print .p-4,
+  .invoice-print .p-5,
+  .invoice-print .p-6 {
+    padding: 6px !important;
+  }
+
+  .invoice-print .px-4,
+  .invoice-print .px-5 {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+
+  .invoice-print .py-4 {
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+  }
+
+  .invoice-print .space-y-4 > :not(:first-child) {
+    margin-top: 6px !important;
+  }
+
+  .invoice-print .space-y-3 > :not(:first-child) {
+    margin-top: 5px !important;
+  }
+
+  .invoice-print .gap-3,
+  .invoice-print .gap-4 {
+    gap: 5px !important;
+  }
+
+  .invoice-print .grid {
+    display: block !important;
+  }
+
+  /* Hide internal information and action buttons. */
+  .invoice-print .no-print,
+  .no-print {
+    display: none !important;
+  }
+
+  /* Avoid dark borders and rounded cards. */
+  .invoice-print .rounded-2xl,
+  .invoice-print .rounded-xl,
+  .invoice-print .rounded-lg,
+  .invoice-print .rounded-full {
+    border-radius: 0 !important;
+  }
+}

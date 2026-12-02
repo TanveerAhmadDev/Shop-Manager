@@ -34,16 +34,18 @@ const getPagination = (req: Request) => {
 };
 
 // CREATE EXPENSE
+
 export const createExpense = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   try {
-    const shopId = req.user!.shopId;
-    const userId = req.user!.userId;
+    const shopId = req.user?.shopId;
+    const userId = req.user?.userId;
 
     const {
+      id,
       category_id,
       title,
       description,
@@ -54,95 +56,71 @@ export const createExpense = async (
       reference_number,
     } = req.body;
 
+    if (!shopId) {
+      return res.status(400).json({
+        success: false,
+        message: "Shop information is missing.",
+      });
+    }
+
+    if (!title?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Expense title is required.",
+      });
+    }
+
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid expense amount is required.",
+      });
+    }
+
+    if (!["business", "personal"].includes(expense_type)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense type.",
+      });
+    }
+
+    const normalizedPaymentMethod =
+      payment_method === "bank_transfer" ? "bank" : payment_method;
+
     if (
-      (category_id !== undefined &&
-        category_id !== null &&
-        typeof category_id !== "string") ||
-      typeof title !== "string" ||
-      !title.trim() ||
-      !Number.isFinite(Number(amount)) ||
-      Number(amount) <= 0
+      !["cash", "bank", "easypaisa", "jazzcash", "other"].includes(
+        normalizedPaymentMethod,
+      )
     ) {
-      return res.status(400).json({
-        success: false,
-        message: "Title and a valid positive amount are required.",
-      });
-    }
-
-    // Category is now optional.
-    const categoryId =
-      typeof category_id === "string" && category_id.trim()
-        ? category_id.trim()
-        : null;
-
-    if (!expenseTypes.includes(expense_type)) {
-      return res.status(400).json({
-        success: false,
-        message: "Expense type must be business or personal.",
-      });
-    }
-
-    if (!paymentMethods.includes(payment_method)) {
       return res.status(400).json({
         success: false,
         message: "Invalid payment method.",
       });
     }
 
-    // Validate optional text fields
-    for (const [field, value] of Object.entries({
-      description,
-      reference_number,
-    })) {
-      if (value !== undefined && value !== null && typeof value !== "string") {
-        return res.status(400).json({
-          success: false,
-          message: `${field} must be a string.`,
-        });
-      }
-    }
-
-    const cleanDate = expense_date || null;
-
-    if (
-      cleanDate &&
-      (typeof cleanDate !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate) ||
-        Number.isNaN(Date.parse(`${cleanDate}T00:00:00Z`)) ||
-        new Date(`${cleanDate}T00:00:00Z`).toISOString().slice(0, 10) !==
-          cleanDate)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Expense date must be a valid YYYY-MM-DD date.",
-      });
-    }
-
-    // Make sure the category belongs to this shop and has the same type.
-    // Validate the category only when one is provided.
-    if (categoryId) {
+    if (category_id) {
       const categoryResult = await pool.query(
-        `
-    SELECT id
-    FROM expense_categories
-    WHERE id = $1
-      AND shop_id = $2
-      AND expense_type = $3
-    `,
-        [categoryId, shopId, expense_type],
+        `SELECT id
+         FROM expense_categories
+         WHERE id = $1
+           AND shop_id = $2
+           AND expense_type = $3;`,
+        [category_id, shopId, expense_type],
       );
 
       if (categoryResult.rows.length === 0) {
         return res.status(400).json({
           success: false,
-          message: "Invalid category for this shop or expense type.",
+          message: "Invalid expense category.",
         });
       }
     }
 
+    const expenseId = id || undefined;
+
     const result = await pool.query(
-      `
-      INSERT INTO expenses (
+      `INSERT INTO expenses (
+        id,
         shop_id,
         category_id,
         created_by,
@@ -154,26 +132,57 @@ export const createExpense = async (
         payment_method,
         reference_number
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::date, CURRENT_DATE), $9, $10)
-      RETURNING *
-      `,
+      VALUES (
+        COALESCE($1::uuid, gen_random_uuid()),
+        $2,
+        $3,
+        $4,
+        $5,
+        $6,
+        $7,
+        $8,
+        $9,
+        $10,
+        $11
+      )
+      ON CONFLICT (id)
+      DO UPDATE SET
+        category_id = EXCLUDED.category_id,
+        title = EXCLUDED.title,
+        description = EXCLUDED.description,
+        amount = EXCLUDED.amount,
+        expense_type = EXCLUDED.expense_type,
+        expense_date = EXCLUDED.expense_date,
+        payment_method = EXCLUDED.payment_method,
+        reference_number = EXCLUDED.reference_number,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE expenses.shop_id = EXCLUDED.shop_id
+      RETURNING *;`,
       [
+        expenseId ?? null,
         shopId,
-        categoryId,
-        userId,
+        category_id || null,
+        userId || null,
         title.trim(),
-        description?.trim() || null,
-        Number(amount),
+        description || null,
+        amount,
         expense_type,
-        cleanDate,
-        payment_method,
-        reference_number?.trim() || null,
+        expense_date,
+        normalizedPaymentMethod,
+        reference_number || null,
       ],
     );
 
-    return res.status(201).json({
+    if (result.rows.length === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Expense could not be synchronized.",
+      });
+    }
+
+    return res.status(200).json({
       success: true,
-      message: "Expense recorded successfully.",
+      message: "Expense synchronized successfully.",
       data: result.rows[0],
     });
   } catch (error) {

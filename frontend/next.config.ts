@@ -1,10 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: [
-    "192.168.2.132",
-    "scientific-bicycle-refuse-males.trycloudflare.com",
-  ],
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${process.env.BACKEND_URL}/api/:path*`,
+      },
+    ];
+  },
+
+  // allowedDevOrigins: ["doctrine-symptoms-showed-local.trycloudflare.com"],
 
   cacheComponents: true,
   partialPrefetching: true,

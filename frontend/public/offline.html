@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2A6A8B" />
 
-    <title>No Internet - Furniture Manager</title>
+    <title>No Internet - Shop Manager</title>
 
     <style>
       * {
@@ -111,8 +111,8 @@
       <h1>No Internet Connection</h1>
 
       <p>
-        Furniture Manager needs an internet connection to work. Please connect
-        your device to the internet to access your shop dashboard and business
+        Shop Manager needs an internet connection to work. Please connect your
+        device to the internet to access your shop dashboard and business
         features.
       </p>
 
@@ -123,7 +123,7 @@
 
       <button id="retryButton" disabled>Waiting for connection...</button>
 
-      <p class="footer">Furniture Manager · Your business, organized.</p>
+      <p class="footer">Shop Manager · Your business, organized.</p>
     </main>
 
     <script>
@@ -152,7 +152,7 @@
           statusElement.style.color = "#166534";
 
           retryButton.disabled = false;
-          retryButton.textContent = "Reconnect to Furniture Manager";
+          retryButton.textContent = "Reconnect to Shop Manager";
         } else {
           statusElement.innerHTML = '<span class="dot"></span> You are offline';
 

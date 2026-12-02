@@ -93,7 +93,7 @@ export default function PWAInstallButton() {
 
   if (isInstalled) {
     return (
-      <span className="inline-flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-700 dark:bg-green-950 dark:text-green-400">
+      <span className="hidden items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-700 dark:bg-green-950 dark:text-green-400">
         <CheckCircle size={17} />
         App Installed
       </span>
@@ -135,7 +135,7 @@ export default function PWAInstallButton() {
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h2 id="install-guide-title" className="text-lg font-bold">
-                  Install Furniture Manager
+                  Install Shop Manager
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Add the app to your phone's home screen.
@@ -167,7 +167,7 @@ export default function PWAInstallButton() {
                 <GuideStep
                   icon={<Smartphone size={22} />}
                   title="Step 3: Confirm installation"
-                  description="Follow the browser instructions. Furniture Manager will appear on your home screen."
+                  description="Follow the browser instructions. Shop Manager will appear on your home screen."
                 />
 
                 <p className="rounded-lg bg-primary/10 p-3 text-xs text-primary">
@@ -192,7 +192,7 @@ export default function PWAInstallButton() {
                 <GuideStep
                   icon={<Smartphone size={22} />}
                   title="Step 3: Tap Add"
-                  description="Confirm to add Furniture Manager to your home screen."
+                  description="Confirm to add Shop Manager to your home screen."
                 />
               </div>
             )}

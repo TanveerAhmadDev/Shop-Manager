@@ -254,17 +254,29 @@ export default function NewSalePage() {
   }
 
   // Show matching individual inventory model numbers.
+
   const modelSuggestions = modelNumber.trim()
-    ? inventory
-        .filter(
-          (item) =>
-            item.status === "in_stock" &&
-            item.model_number
-              .toUpperCase()
-              .includes(modelNumber.trim().toUpperCase()) &&
-            !items.some((billItem) => billItem.inventory.id === item.id),
-        )
-        .slice(0, 6)
+    ? inventory.filter((item) => {
+        const searchTerm = modelNumber.trim().toLowerCase();
+
+        const matchesModelNumber = item.model_number
+          .toLowerCase()
+          .includes(searchTerm);
+
+        const matchesProductName = item.product_name
+          .toLowerCase()
+          .includes(searchTerm);
+
+        const notAlreadyAdded = !items.some(
+          (billItem) => billItem.inventory.id === item.id,
+        );
+
+        return (
+          item.status === "in_stock" &&
+          (matchesModelNumber || matchesProductName) &&
+          notAlreadyAdded
+        );
+      })
     : [];
 
   // Update the selling price for items of the same product.

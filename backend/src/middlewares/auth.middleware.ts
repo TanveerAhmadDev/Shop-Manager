@@ -10,7 +10,16 @@ export const authenticate = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const token = req.cookies?.accessToken;
+    // First check the Authorization header.
+    // Mobile app sends: Authorization: Bearer TOKEN
+    const authHeader = req.headers.authorization;
+
+    const bearerToken = authHeader?.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+    // If there is no Bearer token, use the web cookie.
+    const token = bearerToken || req.cookies?.accessToken;
 
     if (!token) {
       res.status(401).json({
@@ -77,10 +86,7 @@ export const authenticate = async (
 
     next();
   } catch (error) {
-    if (
-      error instanceof jwt.JsonWebTokenError ||
-      error instanceof jwt.TokenExpiredError
-    ) {
+    if (error instanceof jwt.JsonWebTokenError) {
       res.status(401).json({
         success: false,
         message: "Invalid or expired authentication token.",

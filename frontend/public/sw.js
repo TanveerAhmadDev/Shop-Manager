@@ -19,7 +19,7 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const cacheNames = await caches.keys();
 
-      // Remove previous Furniture Manager cache versions.
+      // Remove previous Shop Manager cache versions.
       await Promise.all(
         cacheNames
           .filter(

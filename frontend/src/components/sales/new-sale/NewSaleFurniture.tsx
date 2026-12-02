@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Eye, Plus, Trash2, ScanLine, X } from "lucide-react";
 
 import type { NewSaleFurnitureProps } from "./types";
@@ -34,6 +34,30 @@ const NewSaleFurniture = ({
   const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>(
     {},
   );
+
+  const modelInputRef = useRef<HTMLInputElement>(null);
+  const priceInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const previousItemsCountRef = useRef(items.length);
+
+  const previousItemIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const newlyAddedItem = items.find(
+      (item) => !previousItemIdsRef.current.has(item.inventory.id),
+    );
+
+    previousItemIdsRef.current = new Set(
+      items.map((item) => item.inventory.id),
+    );
+
+    if (newlyAddedItem) {
+      requestAnimationFrame(() => {
+        document
+          .getElementById(`sale-price-${newlyAddedItem.inventory.id}`)
+          ?.focus();
+      });
+    }
+  }, [items]);
 
   return (
     <section className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
@@ -158,6 +182,7 @@ const NewSaleFurniture = ({
               id="model-number"
               type="text"
               value={modelNumber}
+              autoFocus
               onChange={(e) => {
                 setModelNumber(e.target.value.toUpperCase());
                 setError("");
@@ -174,7 +199,11 @@ const NewSaleFurniture = ({
                   addItem();
                 }
               }}
-              placeholder="MY-000001"
+              placeholder={
+                isUrdu
+                  ? "ماڈل نمبر یا پروڈکٹ کا نام تلاش کریں"
+                  : "Search model number or product name"
+              }
               dir="ltr"
               autoComplete="off"
               className={`h-12 w-full rounded-lg border ${
@@ -307,7 +336,7 @@ const NewSaleFurniture = ({
             const itemId = item.inventory.id;
             const productName = item.inventory.product_name;
             const unitCost = Number(item.inventory.cost_price || 0);
-            const totalCost = unitCost * item.quantity;
+            const totalCost = unitCost;
 
             return (
               <div
@@ -419,7 +448,7 @@ const NewSaleFurniture = ({
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <div className="rounded-lg bg-muted p-3">
                       <p className="text-xs text-muted-foreground">
-                        {isUrdu ? "تخمینی کل لاگت" : "Estimated Total Cost"}
+                        {isUrdu ? "فی عدد لاگت" : "Cost Per Unit"}
                       </p>
 
                       <p
@@ -427,6 +456,8 @@ const NewSaleFurniture = ({
                         dir="ltr"
                       >
                         {formatMoney(totalCost)}
+                        {" * "}
+                        {item.quantity}
                       </p>
 
                       <p className="mt-1 text-[10px] text-muted-foreground">

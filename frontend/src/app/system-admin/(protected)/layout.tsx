@@ -11,6 +11,7 @@ import {
   X,
   LayoutDashboard,
   Loader2,
+  CreditCard,
 } from "lucide-react";
 
 import { apiRequest } from "@/lib/api";
@@ -119,6 +120,11 @@ export default function SystemAdminLayout({
       name: "Shops",
       href: "/system-admin/shops",
       icon: Store,
+    },
+    {
+      name: "Subscription Payments",
+      href: "/system-admin/subscription-payments",
+      icon: CreditCard,
     },
   ];
 

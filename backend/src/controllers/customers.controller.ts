@@ -14,7 +14,7 @@ export const createCustomer = async (req: Request, res: Response) => {
   try {
     const shopId = req.user!.shopId;
 
-    const { customer_name, phone, email, address, notes } = req.body;
+    const { id, customer_name, phone, email, address, notes } = req.body;
 
     if (typeof customer_name !== "string" || !customer_name.trim()) {
       return res.status(400).json({
@@ -56,23 +56,36 @@ export const createCustomer = async (req: Request, res: Response) => {
 
     const result = await pool.query(
       `INSERT INTO customers (
-         shop_id,
-         customer_name,
-         phone,
-         email,
-         address,
-         notes
-       )
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING
-         id,
-         customer_name,
-         phone,
-         email,
-         address,
-         notes,
-         created_at`,
+     id,
+     shop_id,
+     customer_name,
+     phone,
+     email,
+     address,
+     notes
+   )
+   VALUES (
+     COALESCE($1::uuid, gen_random_uuid()),
+     $2, $3, $4, $5, $6, $7
+   )
+   ON CONFLICT (id)
+   DO UPDATE SET
+     customer_name = EXCLUDED.customer_name,
+     phone = EXCLUDED.phone,
+     email = EXCLUDED.email,
+     address = EXCLUDED.address,
+     notes = EXCLUDED.notes
+   WHERE customers.shop_id = EXCLUDED.shop_id
+   RETURNING
+     id,
+     customer_name,
+     phone,
+     email,
+     address,
+     notes,
+     created_at`,
       [
+        id || null,
         shopId,
         customer_name.trim(),
         cleanOptionalText(phone),
@@ -81,6 +94,13 @@ export const createCustomer = async (req: Request, res: Response) => {
         cleanOptionalText(notes),
       ],
     );
+
+    if (result.rows.length === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Customer ID belongs to another shop.",
+      });
+    }
 
     return res.status(201).json({
       success: true,

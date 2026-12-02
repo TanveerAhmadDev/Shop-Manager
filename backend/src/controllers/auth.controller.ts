@@ -100,11 +100,14 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     });
 
     setAuthCookie(res, token);
+    const isMobileClient = req.get("x-client-type") === "mobile";
 
     res.status(201).json({
       success: true,
       message: "Shop and owner account created successfully.",
       data: {
+        ...(isMobileClient && { accessToken: token }),
+
         shop: {
           id: shop.id,
           shop_name: shop.shop_name,
@@ -227,11 +230,14 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     });
 
     setAuthCookie(res, token);
+    const isMobileClient = req.get("x-client-type") === "mobile";
 
     res.status(200).json({
       success: true,
       message: "Login successful.",
       data: {
+        ...(isMobileClient && { accessToken: token }),
+
         user: {
           id: user.id,
           shop_id: user.shop_id,

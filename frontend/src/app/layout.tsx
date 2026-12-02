@@ -34,8 +34,8 @@ const notoUrdu = Noto_Nastaliq_Urdu({
 });
 
 export const metadata: Metadata = {
-  title: "Furniture Manager",
-  description: "Furniture Shop Management System",
+  title: "Shop Manager",
+  description: "Shop Management System",
   manifest: "/manifest.webmanifest",
 };
 

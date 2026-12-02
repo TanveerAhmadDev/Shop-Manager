@@ -66,9 +66,9 @@ const InvoicePrint = ({
 
   const isProfit = actualProfit >= 0;
   return (
-    <div className="invoice-print space-y-4 sm:space-y-5">
+    <div className="invoice-print space-y-4 sm:space-y-5  ">
       {/* Shop Header */}
-      <section className="rounded-2xl border border-border bg-card p-4 text-center sm:p-6">
+      <section className="rounded-2xl border border-border bg-card p-4 text-center sm:p-6 ">
         <h2 className="break-words text-xl font-bold text-foreground sm:text-2xl">
           {sale.shop_name}
         </h2>
@@ -231,24 +231,16 @@ const InvoicePrint = ({
           <table className="w-full text-sm">
             <thead className="bg-muted text-xs uppercase text-muted-foreground">
               <tr>
-                <th className="px-5 py-3 text-start no-print ">
+                <th className="px-5 py-3 text-start ">
                   {isUrdu ? "ماڈل نمبر / کوڈ" : "Model Number"}
                 </th>
 
                 <th className="px-5 py-3 text-start">
-                  {isUrdu ? "فرنیچر" : "Furniture"}
-                </th>
-
-                <th className="px-5 py-3 text-end">
-                  {isUrdu ? "مقدار" : "Quantity"}
+                  {isUrdu ? "" : "Product Name"}
                 </th>
 
                 <th className="px-5 py-3 text-end">
                   {isUrdu ? "فی یونٹ قیمت" : "Unit Price"}
-                </th>
-
-                <th className="px-5 py-3 text-end">
-                  {isUrdu ? "کل قیمت" : "Total Price"}
                 </th>
               </tr>
             </thead>
@@ -262,21 +254,12 @@ const InvoicePrint = ({
                   >
                     {item.model_number}
                   </td>
-
                   <td className="px-5 py-4 text-foreground">
                     {item.product_name}
                   </td>
 
                   <td className="px-5 py-4 text-end" dir="ltr">
-                    {item.quantity}
-                  </td>
-
-                  <td className="px-5 py-4 text-end" dir="ltr">
                     {money(item.unit_sale_price)}
-                  </td>
-
-                  <td className="px-5 py-4 text-end font-medium" dir="ltr">
-                    {money(Number(item.unit_sale_price) * item.quantity)}
                   </td>
                 </tr>
               ))}

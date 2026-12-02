@@ -20,6 +20,11 @@ import reportsRoutes from "./routes/reports.routes.js";
 import systemAdminAuthRoutes from "./routes/system-admin-auth.routes.js";
 import systemAdminShopsRoutes from "./routes/system-admin-shops.routes.js";
 import systemAdminDashboardRoutes from "./routes/system-admin-dashboard.routes.js";
+import subscriptionsRoutes from "./routes/subscriptions.routes.js";
+import subscriptionPaymentsRoutes from "./routes/subscription-payments.routes.js";
+import systemAdminSubscriptionPaymentsRoutes from "./routes/system-admin-subscription-payments.routes.js";
+import shopRoutes from "./routes/shop.routes.js";
+import warrantyPoliciesRoutes from "./routes/warranty-policies.routes.js";
 
 const app = express();
 
@@ -87,5 +92,13 @@ app.use("/api/v1/reports", reportsRoutes);
 app.use("/api/v1/system-admin/auth", systemAdminAuthRoutes);
 app.use("/api/v1/system-admin/shops", systemAdminShopsRoutes);
 app.use("/api/v1/system-admin/dashboard", systemAdminDashboardRoutes);
+app.use("/api/v1/subscriptions", subscriptionsRoutes);
+app.use("/api/v1/subscriptions/payments", subscriptionPaymentsRoutes);
+app.use(
+  "/api/v1/system-admin/subscription-payments",
+  systemAdminSubscriptionPaymentsRoutes,
+);
+app.use("/api/v1/shop", shopRoutes);
+app.use("/api/v1/warranty-policies", warrantyPoliciesRoutes);
 
 export default app;

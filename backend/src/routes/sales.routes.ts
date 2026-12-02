@@ -16,6 +16,7 @@ import {
   getSaleReturns,
   inspectSaleReturn,
 } from "../controllers/sales-returns.controller.js";
+import { requireActiveSubscription } from "../middlewares/require-active-subscription.middleware.js";
 
 const router = Router();
 
@@ -24,6 +25,9 @@ router.use(authenticate);
 
 // Owner and helper can manage sales
 router.use(authorizeRoles("owner", "helper"));
+
+// Require a valid subscription or eligible grace period.
+router.use(requireActiveSubscription);
 
 // Create a new bill
 router.post("/", createSale);
@@ -34,12 +38,7 @@ router.get("/", getSales);
 // Get one bill with its items and payments
 
 // Record an additional payment
-router.post(
-  "/:saleId/payments",
-  authenticate,
-  authorizeRoles("owner", "helper"),
-  addSalePayment,
-);
+router.post("/:saleId/payments", addSalePayment);
 router.get("/returns", getSaleReturns);
 
 router.get("/returns/:returnId", getSaleReturnById);
