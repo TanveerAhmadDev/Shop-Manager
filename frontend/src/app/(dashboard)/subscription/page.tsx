@@ -193,14 +193,24 @@ export default function SubscriptionPage() {
     setError("");
 
     try {
-      const result =
-        await apiRequest<SubscriptionResponse>("/subscriptions/me");
+      const result = await apiRequest<{
+        success: boolean;
+        message: string;
+        data: {
+          subscription: Subscription;
+        };
+      }>("/subscriptions/me");
 
       if (!result.success) {
         throw new Error(result.message || "Could not fetch subscription.");
       }
 
-      setSubscription(result.data);
+      console.log("Subscription:", result.data.subscription);
+
+      setSubscription({
+        ...result.data.subscription,
+        payments: result.data.subscription.payments ?? [],
+      });
     } catch (err) {
       setError(
         err instanceof Error
