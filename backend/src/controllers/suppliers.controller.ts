@@ -43,6 +43,7 @@ const getPagination = (req: Request) => {
 };
 
 // CREATE SUPPLIER
+// CREATE SUPPLIER
 export const createSupplier = async (
   req: Request,
   res: Response,
@@ -51,7 +52,22 @@ export const createSupplier = async (
   try {
     const shopId = req.user!.shopId;
 
-    const { supplier_name, phone, email, address, notes } = req.body;
+    // The mobile app sends its local UUID.
+    // This makes retries safe and keeps the same supplier ID.
+    const { id, supplier_name, phone, email, address, notes } = req.body;
+
+    if (
+      id !== undefined &&
+      (typeof id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          id,
+        ))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid supplier ID.",
+      });
+    }
 
     if (typeof supplier_name !== "string" || !supplier_name.trim()) {
       return res.status(400).json({
@@ -60,7 +76,6 @@ export const createSupplier = async (
       });
     }
 
-    // Validate optional fields.
     for (const [field, value] of Object.entries({
       phone,
       email,
@@ -87,6 +102,7 @@ export const createSupplier = async (
     const result = await pool.query(
       `
       INSERT INTO suppliers (
+        id,
         shop_id,
         supplier_name,
         phone,
@@ -94,7 +110,18 @@ export const createSupplier = async (
         address,
         notes
       )
-      VALUES ($1, $2, $3, $4, $5, $6)
+      VALUES (
+        COALESCE($1::uuid, gen_random_uuid()),
+        $2, $3, $4, $5, $6, $7
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        supplier_name = EXCLUDED.supplier_name,
+        phone = EXCLUDED.phone,
+        email = EXCLUDED.email,
+        address = EXCLUDED.address,
+        notes = EXCLUDED.notes,
+        updated_at = NOW()
+      WHERE suppliers.shop_id = EXCLUDED.shop_id
       RETURNING
         id,
         supplier_name,
@@ -103,9 +130,10 @@ export const createSupplier = async (
         address,
         notes,
         created_at,
-        updated_at
+        updated_at;
       `,
       [
+        id ?? null,
         shopId,
         supplier_name.trim(),
         cleanOptionalText(phone),
@@ -115,9 +143,16 @@ export const createSupplier = async (
       ],
     );
 
+    if (result.rows.length === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "This supplier ID already belongs to another shop.",
+      });
+    }
+
     return res.status(201).json({
       success: true,
-      message: "Supplier created successfully.",
+      message: "Supplier synchronized successfully.",
       data: result.rows[0],
     });
   } catch (error) {
