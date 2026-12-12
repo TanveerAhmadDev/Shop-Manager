@@ -1,0 +1,22 @@
+{
+  "project": "Shop-Manage",
+  "platform": "ios",
+  "github": {
+    "owner": "TanveerAhmadDev",
+    "repo": "Shop-Manager"
+  },
+  "provider": "github",
+  "codemagic": {},
+  "bitrise": {},
+  "ios": {
+    "path": "ios"
+  },
+  "flutter": {
+    "watch": {}
+  },
+  "reactNative": {
+    "expo": true
+  },
+  "kmp": {},
+  "mobai": {}
+}
