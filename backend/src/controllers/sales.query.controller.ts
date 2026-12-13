@@ -422,8 +422,19 @@ COALESCE(settlement.balance_adjusted_amount, 0)
 
     -- Quantity and prices
     si.quantity,
-    si.unit_sale_price,
-    si.unit_cost_price
+si.unit_sale_price,
+si.unit_cost_price,
+
+-- Check whether this item already has a pending or completed return.
+EXISTS (
+  SELECT 1
+  FROM sale_return_items sri
+  JOIN sale_returns sr
+    ON sr.id = sri.sale_return_id
+  WHERE sri.sale_item_id = si.id
+    AND sr.shop_id = $2
+    AND sr.status IN ('pending', 'completed')
+) AS has_return_request
 
   FROM sale_items si
 
@@ -433,7 +444,7 @@ COALESCE(settlement.balance_adjusted_amount, 0)
   WHERE si.sale_id = $1
   ORDER BY si.created_at
   `,
-      [saleId],
+      [saleId, shopId],
     );
 
     // Calculate actual cost using the cost of every sold inventory item.
