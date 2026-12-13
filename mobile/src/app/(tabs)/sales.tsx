@@ -1,23 +1,27 @@
 import {
   AlertCircle,
   ArrowLeft,
-  Check,
+  ArrowRight,
+  Calendar,
   ChevronRight,
-  ChevronDown,
-  Plus,
   Search,
   ShoppingCart,
-  SlidersHorizontal,
+  User,
   X,
-  LinkHorizontal,
 } from "lucide-react-native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ComponentRef,
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   ActivityIndicator,
-  Animated,
+  FlatList,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   RefreshControl,
@@ -28,19 +32,28 @@ import {
   View,
 } from "react-native";
 
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateTimePicker, {
+  DateTimePickerEvent,
+} from "@react-native-community/datetimepicker";
 
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import ScrollToTopButton from "@/components/ScrollToTopButton";
 import { db } from "@/database/database";
 import { useTheme } from "@/theme/ThemeContext";
-import { formatRupees } from ".";
+
+/* -------------------------------------------------------------------------- */
+/*  Types                                                                      */
+/* -------------------------------------------------------------------------- */
 
 type Sale = {
   id: string;
   sale_number: string;
   sale_date: string;
+  returned_sale_amount_paisa: number;
+  returned_discount_paisa: number;
+  return_status: string | null;
   customer_name: string | null;
   customer_phone: string | null;
   total_amount_paisa: number;
@@ -51,15 +64,27 @@ type Sale = {
 };
 
 type PaymentState = "paid" | "partial" | "unpaid";
-type Filter = "all" | PaymentState;
+type Filter = "all" | PaymentState | "refunded";
 type ThemeColors = ReturnType<typeof useTheme>["colors"];
+type Styles = ReturnType<typeof createStyles>;
 
-const filters: { label: string; value: Filter }[] = [
-  { label: "Filter", value: "all" },
+const FILTERS: { label: string; value: Filter }[] = [
+  { label: "All", value: "all" },
   { label: "Paid", value: "paid" },
   { label: "Partial", value: "partial" },
   { label: "Unpaid", value: "unpaid" },
+  { label: "Refunded", value: "refunded" },
 ];
+
+const PAYMENT_LABEL: Record<PaymentState, string> = {
+  paid: "Paid",
+  partial: "Partial",
+  unpaid: "Unpaid",
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
 
 /** Whole rupees when there are no paisa, otherwise two decimals. */
 function formatAmount(paisa: number) {
@@ -74,18 +99,30 @@ function formatAmount(paisa: number) {
 
 function formatDate(date: string) {
   if (!date) return "-";
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return date;
 
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return date;
-  }
-
-  return parsedDate.toLocaleDateString("en-PK", {
+  return parsed.toLocaleDateString("en-PK", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
+}
+
+function formatPickerDate(date: Date | null): string {
+  if (!date) return "";
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getPaymentState(sale: Sale): PaymentState {
@@ -94,11 +131,20 @@ function getPaymentState(sale: Sale): PaymentState {
   return "unpaid";
 }
 
-const PAYMENT_LABEL: Record<PaymentState, string> = {
-  paid: "Paid",
-  partial: "Partial",
-  unpaid: "Unpaid",
-};
+function hasCompletedReturn(sale: Sale): boolean {
+  return (
+    Number(sale.returned_sale_amount_paisa || 0) > 0 ||
+    sale.return_status === "fully_returned" ||
+    sale.return_status === "partially_returned"
+  );
+}
+
+function getReturnStatusLabel(sale: Sale): string | null {
+  if (!hasCompletedReturn(sale)) return null;
+  return sale.return_status === "fully_returned"
+    ? "Fully returned"
+    : "Partially returned";
+}
 
 function getPaymentColor(state: PaymentState, colors: ThemeColors) {
   switch (state) {
@@ -111,116 +157,251 @@ function getPaymentColor(state: PaymentState, colors: ThemeColors) {
   }
 }
 
-function formatPickerDate(date: Date | null): string {
-  if (!date) return "";
+/** Native-feeling elevation: soft shadow on iOS, elevation on Android. */
+const cardElevation = Platform.select({
+  ios: {
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  android: { elevation: 2 },
+  default: {},
+});
 
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
+/* -------------------------------------------------------------------------- */
+/*  Sale card (memoised so list scrolling stays smooth)                        */
+/* -------------------------------------------------------------------------- */
 
-function getDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+const SaleCard = memo(function SaleCard({
+  item,
+  colors,
+  styles,
+}: {
+  item: Sale;
+  colors: ThemeColors;
+  styles: Styles;
+}) {
+  const state = getPaymentState(item);
+  const badge = getPaymentColor(state, colors);
+  const due = Number(item.remaining_balance_paisa) > 0;
+  const notSynced = !!item.sync_status && item.sync_status !== "synced";
+  const returnLabel = getReturnStatusLabel(item);
+  const fullyReturned = item.return_status === "fully_returned";
 
-  return `${year}-${month}-${day}`;
-}
+  const total = Number(item.total_amount_paisa || 0);
+  const paid = Number(item.paid_amount_paisa || 0);
+  const ratio = total > 0 ? Math.min(1, Math.max(0, paid / total)) : 0;
+  const barColor = getPaymentColor(state, colors).text;
+
+  const name = item.customer_name?.trim();
+  const initial = name ? name.charAt(0).toUpperCase() : null;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Sale ${item.sale_number}, ${PAYMENT_LABEL[state]}, total ${formatAmount(total)}`}
+      accessibilityHint="Opens sale details"
+      android_ripple={{ color: colors.border }}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        pressed && Platform.OS === "ios" && styles.pressed,
+      ]}
+      onPress={() =>
+        router.push({
+          pathname: "/sales/[id]",
+          params: { id: item.id },
+        } as any)
+      }
+    >
+      {/* Row 1: number + date, payment badge */}
+      <View style={styles.cardTop}>
+        <View style={styles.flexShrink}>
+          <Text
+            style={[styles.saleNumber, { color: colors.primary }]}
+            numberOfLines={1}
+          >
+            {item.sale_number}
+          </Text>
+          <Text
+            style={[styles.caption, { color: colors.textSecondary }]}
+            numberOfLines={1}
+          >
+            {formatDate(item.sale_date)}
+            {notSynced ? "  •  Waiting to sync" : ""}
+          </Text>
+        </View>
+
+        <View style={styles.row}>
+          <View style={[styles.badge, { backgroundColor: badge.background }]}>
+            <Text style={[styles.badgeText, { color: badge.text }]}>
+              {PAYMENT_LABEL[state]}
+            </Text>
+          </View>
+          <ChevronRight size={18} color={colors.textSecondary} />
+        </View>
+      </View>
+
+      {/* Row 2: customer */}
+      <View style={styles.customerRow}>
+        <View
+          style={[styles.avatar, { backgroundColor: colors.iconBackground }]}
+        >
+          {initial ? (
+            <Text style={[styles.avatarText, { color: colors.primary }]}>
+              {initial}
+            </Text>
+          ) : (
+            <User size={16} color={colors.primary} />
+          )}
+        </View>
+
+        <View style={styles.flexShrink}>
+          <Text
+            style={[styles.customerName, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            {name || "Walk-in customer"}
+          </Text>
+          {item.customer_phone ? (
+            <Text
+              style={[styles.caption, { color: colors.textSecondary }]}
+              numberOfLines={1}
+            >
+              {item.customer_phone}
+            </Text>
+          ) : null}
+        </View>
+
+        {returnLabel ? (
+          <View
+            style={[
+              styles.badge,
+              {
+                backgroundColor: fullyReturned
+                  ? colors.successSoft
+                  : colors.warningSoft,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.badgeText,
+                { color: fullyReturned ? colors.success : colors.warning },
+              ]}
+              numberOfLines={1}
+            >
+              {returnLabel}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Payment progress */}
+      <View
+        style={[styles.progressTrack, { backgroundColor: colors.border }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {/* <View
+          style={[
+            styles.progressFill,
+            { width: `${ratio * 100}%`, backgroundColor: barColor },
+          ]}
+        /> */}
+      </View>
+
+      {/* Amounts */}
+      <View style={styles.amountRow}>
+        <View style={styles.amountColumn}>
+          <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
+            Total
+          </Text>
+          <Text
+            style={[styles.amountValue, { color: colors.text }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {formatAmount(total)}
+          </Text>
+        </View>
+
+        <View style={styles.amountColumn}>
+          <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
+            Paid
+          </Text>
+          <Text
+            style={[styles.amountValue, { color: colors.success }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {formatAmount(paid)}
+          </Text>
+        </View>
+
+        <View style={[styles.amountColumn, styles.alignEnd]}>
+          <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
+            Due
+          </Text>
+          <Text
+            style={[
+              styles.amountValue,
+              { color: due ? colors.danger : colors.textSecondary },
+            ]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {formatAmount(due ? Number(item.remaining_balance_paisa) : 0)}
+          </Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+});
+
+/* -------------------------------------------------------------------------- */
+/*  Screen                                                                     */
+/* -------------------------------------------------------------------------- */
 
 export default function SalesScreen() {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [sales, setSales] = useState<Sale[]>([]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<Filter>("all");
 
-  const [loading, setLoading] = useState(true); // first load only
-  const [refreshing, setRefreshing] = useState(false); // pull to refresh
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const [fromDate, setFromDate] = useState<Date | null>(null);
   const [toDate, setToDate] = useState<Date | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<"from" | "to" | null>(null);
+  const [iosDraft, setIosDraft] = useState<Date>(new Date());
 
-  const [showFromPicker, setShowFromPicker] = useState(false);
-  const [showToPicker, setShowToPicker] = useState(false);
+  const listRef = useRef<ComponentRef<typeof FlatList<Sale>>>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
-  const [showFilterModal, setShowFilterModal] = useState(false);
-  const [draftFilter, setDraftFilter] = useState<Filter>("all");
-
-  // Controls the bottom sheet's vertical movement.
-  const sheetTranslateY = useRef(new Animated.Value(0)).current;
-
-  // Handles dragging the sheet down.
-  const sheetPanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-
-      onMoveShouldSetPanResponder: (_, gesture) =>
-        gesture.dy > 5 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-
-      onPanResponderMove: (_, gesture) => {
-        // Only allow dragging down, never up.
-        sheetTranslateY.setValue(Math.max(0, gesture.dy));
-      },
-
-      onPanResponderRelease: (_, gesture) => {
-        if (gesture.dy > 120 || gesture.vy > 0.9) {
-          // Dragged far or fast enough: close the sheet.
-          Animated.timing(sheetTranslateY, {
-            toValue: 1000,
-            duration: 220,
-            useNativeDriver: true,
-          }).start(() => {
-            setShowFilterModal(false);
-            sheetTranslateY.setValue(0);
-          });
-        } else {
-          // Small drag: return the sheet to its original position.
-          Animated.spring(sheetTranslateY, {
-            toValue: 0,
-            useNativeDriver: true,
-            damping: 20,
-            stiffness: 180,
-          }).start();
-        }
-      },
-
-      onPanResponderTerminate: () => {
-        Animated.spring(sheetTranslateY, {
-          toValue: 0,
-          useNativeDriver: true,
-        }).start();
-      },
-    }),
-  ).current;
+  /* ----------------------------- Data loading ----------------------------- */
 
   const loadSales = useCallback(() => {
     try {
       setError("");
-
       const result = db.getAllSync<Sale>(`
         SELECT
-          id,
-          sale_number,
-          sale_date,
-          customer_name,
-          customer_phone,
-          total_amount_paisa,
-          paid_amount_paisa,
-          remaining_balance_paisa,
-          status,
-          sync_status
+          id, sale_number, sale_date, customer_name, customer_phone,
+          total_amount_paisa, paid_amount_paisa, remaining_balance_paisa,
+          returned_sale_amount_paisa, returned_discount_paisa,
+          return_status, status, sync_status
         FROM sales
         ORDER BY sale_date DESC, created_at DESC
       `);
-
       setSales(result);
     } catch (err) {
       console.error("Load sales error:", err);
-      setError("Unable to load sales. Please try again.");
+      setError("Couldn't load sales. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -232,20 +413,22 @@ export default function SalesScreen() {
     }, [loadSales]),
   );
 
-  function handleRefresh() {
+  const handleRefresh = useCallback(() => {
     setRefreshing(true);
     loadSales();
-    setRefreshing(false);
-  }
+    // Keep the spinner visible long enough to register as feedback.
+    setTimeout(() => setRefreshing(false), 400);
+  }, [loadSales]);
 
-  // Totals across ALL sales (not affected by search or filter)
+  /* ------------------------------ Filtering ------------------------------- */
 
-  // Apply search and date filters first (payment status is excluded here).
+  // Search + date range (payment status excluded so chip counts stay accurate).
   const baseFilteredSales = useMemo(() => {
     const query = search.toLowerCase().trim();
+    const fromKey = fromDate ? getDateKey(fromDate) : null;
+    const toKey = toDate ? getDateKey(toDate) : null;
 
     return sales.filter((sale) => {
-      // Search filter
       if (
         query &&
         !(
@@ -257,56 +440,56 @@ export default function SalesScreen() {
         return false;
       }
 
-      // Date range filter
       const saleDate = sale.sale_date?.slice(0, 10);
-
-      if (fromDate && saleDate < getDateKey(fromDate)) {
-        return false;
-      }
-
-      if (toDate && saleDate > getDateKey(toDate)) {
-        return false;
-      }
+      if (fromKey && saleDate < fromKey) return false;
+      if (toKey && saleDate > toKey) return false;
 
       return true;
     });
   }, [sales, search, fromDate, toDate]);
 
-  // Apply payment status filter to the search/date results.
   const filteredSales = useMemo(() => {
     if (activeFilter === "all") return baseFilteredSales;
-
+    if (activeFilter === "refunded") {
+      return baseFilteredSales.filter(hasCompletedReturn);
+    }
     return baseFilteredSales.filter(
       (sale) => getPaymentState(sale) === activeFilter,
     );
   }, [baseFilteredSales, activeFilter]);
 
-  // Calculate financial totals using only the visible filtered sales.
   const summary = useMemo(() => {
     const counts: Record<Filter, number> = {
       all: baseFilteredSales.length,
       paid: 0,
       partial: 0,
       unpaid: 0,
+      refunded: 0,
     };
+
+    for (const sale of baseFilteredSales) {
+      counts[getPaymentState(sale)] += 1;
+      if (hasCompletedReturn(sale)) counts.refunded += 1;
+    }
 
     let total = 0;
     let received = 0;
     let pending = 0;
+    let refunded = 0;
 
-    // Payment counts remain available for all status chips.
-    for (const sale of baseFilteredSales) {
-      counts[getPaymentState(sale)] += 1;
-    }
-
-    // Financial figures reflect the currently selected filters.
     for (const sale of filteredSales) {
-      total += Number(sale.total_amount_paisa || 0);
+      const originalTotal = Number(sale.total_amount_paisa || 0);
+      const returnedAmount = Number(sale.returned_sale_amount_paisa || 0);
+      const returnedDiscount = Number(sale.returned_discount_paisa || 0);
+      const netReturned = Math.max(0, returnedAmount - returnedDiscount);
+
+      total += Math.max(0, originalTotal - netReturned);
       received += Number(sale.paid_amount_paisa || 0);
       pending += Math.max(Number(sale.remaining_balance_paisa || 0), 0);
+      refunded += netReturned;
     }
 
-    return { counts, total, received, pending };
+    return { counts, total, received, pending, refunded };
   }, [baseFilteredSales, filteredSales]);
 
   const isFiltering =
@@ -315,145 +498,159 @@ export default function SalesScreen() {
     fromDate !== null ||
     toDate !== null;
 
-  function clearFilters() {
+  const clearFilters = useCallback(() => {
     setSearch("");
     setActiveFilter("all");
     setFromDate(null);
     setToDate(null);
-  }
+  }, []);
 
-  const renderSale = ({ item }: { item: Sale }) => {
-    const state = getPaymentState(item);
-    const badge = getPaymentColor(state, colors);
-    const due = Number(item.remaining_balance_paisa) > 0;
-    const notSynced = !!item.sync_status && item.sync_status !== "synced";
+  /* ----------------------------- Date picking ----------------------------- */
 
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Sale ${item.sale_number}, ${PAYMENT_LABEL[state]}`}
-        style={({ pressed }) => [
-          styles.saleCard,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-          pressed && styles.pressed,
-        ]}
-        onPress={() =>
-          router.push({
-            pathname: "/sales/[id]",
-            params: { id: item.id },
-          } as any)
-        }
-      >
-        {/* Sale number, date and payment status */}
-        <View style={styles.saleTop}>
-          <View style={styles.saleInfo}>
-            <Text style={[styles.saleNumber, { color: colors.primary }]}>
-              {item.sale_number}
-            </Text>
-            <Text style={[styles.date, { color: colors.textSecondary }]}>
-              {formatDate(item.sale_date)}
-              {notSynced ? "  ·  Not synced" : ""}
-            </Text>
-          </View>
-
-          <View style={[styles.badge, { backgroundColor: badge.background }]}>
-            <Text style={[styles.badgeText, { color: badge.text }]}>
-              {PAYMENT_LABEL[state]}
-            </Text>
-          </View>
-
-          <ChevronRight size={18} color={colors.textSecondary} />
-        </View>
-
-        {/* Customer */}
-        <View style={styles.customerRow}>
-          <Text
-            style={[styles.customerName, { color: colors.text }]}
-            numberOfLines={1}
-          >
-            {item.customer_name || "Walk-in Customer"}
-          </Text>
-          {item.customer_phone ? (
-            <Text style={[styles.phone, { color: colors.textSecondary }]}>
-              {item.customer_phone}
-            </Text>
-          ) : null}
-        </View>
-
-        <View
-          style={[styles.saleDivider, { backgroundColor: colors.border }]}
-        />
-
-        {/* Amounts: always three columns so cards line up */}
-        <View style={styles.amountRow}>
-          <View style={styles.amountColumn}>
-            <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
-              Total
-            </Text>
-            <Text
-              style={[styles.totalAmount, { color: colors.text }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatAmount(item.total_amount_paisa)}
-            </Text>
-          </View>
-
-          <View style={styles.amountColumn}>
-            <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
-              Paid
-            </Text>
-            <Text
-              style={[styles.amountValue, styles.paid]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatAmount(item.paid_amount_paisa)}
-            </Text>
-          </View>
-
-          <View style={styles.amountColumn}>
-            <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
-              Due
-            </Text>
-            <Text
-              style={[
-                styles.amountValue,
-                due ? styles.due : { color: colors.textSecondary },
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatAmount(due ? item.remaining_balance_paisa : 0)}
-            </Text>
-          </View>
-        </View>
-      </Pressable>
-    );
+  const applyDate = (target: "from" | "to", date: Date | null) => {
+    if (target === "from") setFromDate(date);
+    else setToDate(date);
   };
+
+  const openPicker = (target: "from" | "to") => {
+    const current = target === "from" ? fromDate : toDate;
+    setIosDraft(current ?? new Date());
+    setPickerTarget(target);
+  };
+
+  // Android shows a native dialog and reports "set" or "dismissed".
+  const handleAndroidChange = (event: DateTimePickerEvent, selected?: Date) => {
+    const target = pickerTarget;
+    setPickerTarget(null);
+    if (target && event.type === "set" && selected) {
+      applyDate(target, selected);
+    }
+  };
+
+  const confirmIosDate = () => {
+    if (pickerTarget) applyDate(pickerTarget, iosDraft);
+    setPickerTarget(null);
+  };
+
+  const pickerMin = pickerTarget === "to" ? (fromDate ?? undefined) : undefined;
+  const pickerMax = pickerTarget === "from" ? (toDate ?? undefined) : undefined;
+
+  /* -------------------------------- Render -------------------------------- */
+
+  const renderSale = useCallback(
+    ({ item }: { item: Sale }) => (
+      <SaleCard item={item} colors={colors} styles={styles} />
+    ),
+    [colors, styles],
+  );
+
+  const keyExtractor = useCallback((item: Sale) => item.id, []);
 
   const listHeader = (
     <View>
       {error ? (
-        <View style={styles.errorBox}>
+        <View style={styles.errorBox} accessibilityRole="alert">
           <AlertCircle size={18} color={colors.danger} />
           <Text style={styles.errorText}>{error}</Text>
-
-          <Pressable onPress={loadSales} hitSlop={8}>
+          <Pressable onPress={loadSales} hitSlop={12}>
             <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>
       ) : null}
 
-      {/* History heading */}
-      <View style={styles.historyHeader}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          {isFiltering ? "Results" : "Sales history"}
+      {/* Summary */}
+      <View
+        style={[
+          styles.statsCard,
+          {
+            backgroundColor: colors.primary,
+            // backgroundColor: "red",
+          },
+        ]}
+      >
+        <Text style={styles.statsLabel}>
+          {isFiltering ? "Filtered sales" : "Total sales"}
+        </Text>
+        <Text
+          style={styles.statsValue}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          accessibilityLabel={`Total sales ${formatAmount(summary.total)}`}
+        >
+          {formatAmount(summary.total)}
         </Text>
 
-        <Text style={[styles.count, { color: colors.textSecondary }]}>
-          {filteredSales.length} {filteredSales.length === 1 ? "sale" : "sales"}
-        </Text>
+        <View style={styles.statsDivider} />
+
+        <View style={styles.statsBottom}>
+          <StatColumn
+            styles={styles}
+            label="Received"
+            value={formatAmount(summary.received)}
+            dot="#4ADE80"
+          />
+          <StatColumn
+            styles={styles}
+            label="Pending"
+            value={formatAmount(summary.pending)}
+            dot="#FBBF24"
+          />
+          <StatColumn
+            styles={styles}
+            label="Refunded"
+            value={formatAmount(summary.refunded)}
+            dot="#FCA5A5"
+          />
+        </View>
+      </View>
+
+      {/* Date range */}
+      <View style={styles.dateRow}>
+        <DatePill
+          styles={styles}
+          colors={colors}
+          placeholder="From date"
+          value={fromDate}
+          onPress={() => openPicker("from")}
+          onClear={() => setFromDate(null)}
+        />
+        <ArrowRight size={16} color={colors.textSecondary} />
+        <DatePill
+          styles={styles}
+          colors={colors}
+          placeholder="To date"
+          value={toDate}
+          onPress={() => openPicker("to")}
+          onClear={() => setToDate(null)}
+        />
+      </View>
+
+      {/* Results heading */}
+      <View style={styles.historyHeader}>
+        <View style={styles.row}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            {isFiltering ? "Results" : "Sales history"}
+          </Text>
+          <Text style={[styles.count, { color: colors.textSecondary }]}>
+            {filteredSales.length}{" "}
+            {filteredSales.length === 1 ? "sale" : "sales"}
+          </Text>
+        </View>
+
+        {isFiltering ? (
+          <Pressable
+            onPress={clearFilters}
+            hitSlop={10}
+            style={styles.clearButton}
+            accessibilityRole="button"
+            accessibilityLabel="Clear all filters"
+          >
+            <X size={14} color={colors.primary} />
+            <Text style={[styles.clearText, { color: colors.primary }]}>
+              Clear filters
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -463,22 +660,36 @@ export default function SalesScreen() {
       <ActivityIndicator size="large" color={colors.primary} />
     </View>
   ) : (
-    <View style={[styles.emptyContainer, { backgroundColor: colors.surface }]}>
-      <ShoppingCart size={36} color={colors.textSecondary} />
+    <View
+      style={[
+        styles.emptyContainer,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <View
+        style={[styles.emptyIcon, { backgroundColor: colors.iconBackground }]}
+      >
+        <ShoppingCart size={26} color={colors.primary} />
+      </View>
 
       <Text style={[styles.emptyTitle, { color: colors.text }]}>
-        {isFiltering ? "No matching sales" : "No sales yet"}
+        {isFiltering ? "No sales match these filters" : "No sales yet"}
       </Text>
 
       <Text style={[styles.emptyDescription, { color: colors.textSecondary }]}>
         {isFiltering
-          ? "Try a different keyword or filter."
-          : "Your recorded sales will appear here."}
+          ? "Try a different search, status or date range."
+          : "Sales you record will show up here."}
       </Text>
 
       <Pressable
         onPress={isFiltering ? clearFilters : () => router.push("/sales/new")}
-        style={[styles.emptyButton, { backgroundColor: colors.primary }]}
+        style={({ pressed }) => [
+          styles.emptyButton,
+          { backgroundColor: colors.primary },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
       >
         <Text style={styles.emptyButtonText}>
           {isFiltering ? "Clear filters" : "Create first sale"}
@@ -489,49 +700,142 @@ export default function SalesScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: colors.background }]}
+      edges={["top"]}
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.background,
+        },
+      ]}
     >
-      {/* Fixed Sales Header */}
-      <View>
-        <View style={styles.header}>
-          <Pressable
-            style={styles.backButton}
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={8}
-          >
-            <ArrowLeft size={20} color={colors.primary} />
-          </Pressable>
+      {/* Fixed top area: title, search, status chips */}
+      <View style={[styles.header]}>
+        <Pressable
+          style={styles.backButton}
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          hitSlop={8}
+        >
+          <ArrowLeft size={20} color={colors.primary} />
+        </Pressable>
 
-          <View style={styles.headerText}>
-            <Text style={[styles.title, { color: colors.text }]}>Sales</Text>
-            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Your shop sales and bills.
-            </Text>
-          </View>
-
-          <Pressable
-            onPress={() => router.push("/sales/new")}
-            accessibilityRole="button"
-            accessibilityLabel="Create new sale"
-            style={({ pressed }) => [
-              styles.addButton,
-              { backgroundColor: colors.primary },
-              pressed && { opacity: 0.85 },
-            ]}
+        <View style={styles.flexShrink}>
+          <Text
+            style={[styles.title, { color: colors.text }]}
+            accessibilityRole="header"
           >
-            <Plus size={18} color={colors.onPrimary} />
-            <Text style={styles.addButtonText}>New sale</Text>
-          </Pressable>
+            Sales
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Your shop sales and bills
+          </Text>
         </View>
       </View>
 
-      <ScrollView
+      <View
+        style={[
+          styles.searchContainer,
+          {
+            backgroundColor: colors.inputBackground,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Search size={18} color={colors.textSecondary} />
+        <TextInput
+          style={[styles.searchInput, { color: colors.text }]}
+          placeholder="Search sale number, name or phone"
+          placeholderTextColor={colors.textSecondary}
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          clearButtonMode="never"
+          accessibilityLabel="Search sales"
+        />
+        {search.length > 0 && (
+          <Pressable
+            onPress={() => setSearch("")}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
+            <X size={18} color={colors.textSecondary} />
+          </Pressable>
+        )}
+      </View>
+
+      <View style={[styles.chipsWrap]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          keyboardShouldPersistTaps="handled"
+        >
+          {FILTERS.map((filter) => {
+            const selected = activeFilter === filter.value;
+            return (
+              <Pressable
+                key={filter.value}
+                onPress={() => setActiveFilter(filter.value)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${filter.label}, ${summary.counts[filter.value]} sales`}
+                style={[
+                  styles.chip,
+                  selected
+                    ? {
+                        backgroundColor: colors.primary,
+                        borderColor: colors.primary,
+                      }
+                    : {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                      },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: selected ? colors.onPrimary : colors.text },
+                  ]}
+                >
+                  {filter.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.chipCount,
+                    {
+                      color: selected ? colors.onPrimary : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {summary.counts[filter.value]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <FlatList
+        ref={listRef}
+        data={loading ? [] : filteredSales}
+        renderItem={renderSale}
+        keyExtractor={keyExtractor}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={styles.listContent}
+        onScroll={(e) => setShowScrollTop(e.nativeEvent.contentOffset.y > 300)}
+        scrollEventThrottle={32}
+        initialNumToRender={8}
+        windowSize={9}
+        removeClippedSubviews={Platform.OS === "android"}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -540,594 +844,191 @@ export default function SalesScreen() {
             colors={[colors.primary]}
           />
         }
-      >
-        {/* Summary */}
-        <View style={[styles.statsCard, { backgroundColor: colors.primary }]}>
-          <Text style={styles.statsLabel}>
-            Total sales amount ({filteredSales.length}{" "}
-            {filteredSales.length === 1 ? "sale" : "sales"})
-          </Text>
+      />
 
-          <Text
-            style={styles.statsValue}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {formatRupees(summary.total)}
-          </Text>
+      <ScrollToTopButton
+        visible={showScrollTop}
+        onPress={() =>
+          listRef.current?.scrollToOffset({ offset: 0, animated: true })
+        }
+      />
 
-          <View style={styles.statsDivider} />
+      {Platform.OS === "android" && pickerTarget ? (
+        <DateTimePicker
+          value={(pickerTarget === "from" ? fromDate : toDate) ?? new Date()}
+          mode="date"
+          display="default"
+          minimumDate={pickerMin}
+          maximumDate={pickerMax}
+          onChange={handleAndroidChange}
+        />
+      ) : null}
 
-          <View style={styles.statsBottom}>
-            <View style={styles.statsColumn}>
-              <Text style={styles.statsSmallLabel}>Received</Text>
-              <Text style={[styles.statsSmall, { color: colors.success }]}>
-                Rs. {formatRupees(summary.received)}
-              </Text>
-            </View>
-
-            <View style={styles.statsColumn}>
-              <Text style={styles.statsSmallLabel}>Pending</Text>
-              <Text style={[styles.statsSmall, { color: colors.danger }]}>
-                Rs. {formatRupees(summary.pending)}
-              </Text>
-            </View>
-          </View>
-        </View>
-        {/* Search */}
-        <View
-          style={[
-            styles.searchContainer,
-            {
-              backgroundColor: colors.inputBackground,
-              borderColor: colors.border,
-            },
-          ]}
+      {/* iOS: bottom sheet with spinner */}
+      {Platform.OS === "ios" ? (
+        <Modal
+          visible={pickerTarget !== null}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setPickerTarget(null)}
         >
-          <Search size={19} color={colors.textSecondary} />
-
-          <TextInput
-            style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search sale number, name or phone"
-            placeholderTextColor={colors.textSecondary}
-            value={search}
-            onChangeText={setSearch}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-
-          <View
-            style={{
-              width: 1,
-              height: 24,
-              backgroundColor: colors.border,
-              marginHorizontal: 10,
-            }}
-          />
-
-          <Pressable
-            style={{ marginLeft: "auto", padding: 5 }}
-            onPress={() => {
-              setDraftFilter(activeFilter);
-              setShowFilterModal(true);
-            }}
-            accessibilityRole="button"
-          >
-            <SlidersHorizontal size={19} color={colors.text} />
-          </Pressable>
-
-          {search.length > 0 && (
-            <Pressable onPress={() => setSearch("")} hitSlop={10}>
-              <X size={18} color={colors.textSecondary} />
-            </Pressable>
-          )}
-        </View>
-
-        {/* Date Filters */}
-        <View>
-          <View style={styles.dateFilterRow}>
-            <View
-              style={{
-                flexDirection: "row",
-                flex: 1,
-                gap: 10,
-                alignItems: "center",
-              }}
-            >
-              <View style={styles.dateInputWrapper}>
-                <Pressable
-                  onPress={() => setShowFromPicker((prev) => !prev)}
-                  style={[
-                    styles.dateInput,
-                    {
-                      backgroundColor: colors.inputBackground,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: fromDate ? colors.text : colors.textSecondary,
-                      fontSize: 13,
-                    }}
-                  >
-                    {fromDate ? formatPickerDate(fromDate) : "From date"}
-                  </Text>
-                </Pressable>
-              </View>
-
-              <LinkHorizontal color={colors.textSecondary} />
-
-              <View style={styles.dateInputWrapper}>
-                <Pressable
-                  onPress={() => setShowToPicker((prev) => !prev)}
-                  style={[
-                    styles.dateInput,
-                    {
-                      backgroundColor: colors.inputBackground,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: toDate ? colors.text : colors.textSecondary,
-                      fontSize: 13,
-                    }}
-                  >
-                    {toDate ? formatPickerDate(toDate) : "To date"}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-
-          {showFromPicker && (
-            <DateTimePicker
-              value={fromDate ?? new Date()}
-              mode="date"
-              display={Platform.OS === "ios" ? "spinner" : "default"}
-              maximumDate={toDate ?? undefined}
-              onValueChange={(event, selectedDate) => {
-                if (selectedDate) {
-                  setFromDate(selectedDate);
-                }
-              }}
-              onDismiss={() => setShowFromPicker(false)}
+          <View style={styles.sheetOverlay}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setPickerTarget(null)}
+              accessibilityLabel="Close date picker"
             />
-          )}
-          {showToPicker && (
-            <DateTimePicker
-              value={toDate ?? fromDate ?? new Date()}
-              mode="date"
-              display={Platform.OS === "ios" ? "spinner" : "default"}
-              minimumDate={fromDate ?? undefined}
-              onValueChange={(event, selectedDate) => {
-                if (selectedDate) {
-                  setToDate(selectedDate);
-                }
-              }}
-              onDismiss={() => setShowToPicker(false)}
-            />
-          )}
-
-          {isFiltering && (
-            <Pressable onPress={clearFilters} style={styles.clearFiltersButton}>
-              <X size={15} color={colors.primary} />
-              <Text
-                style={[styles.clearFiltersText, { color: colors.primary }]}
-              >
-                Clear filters
-              </Text>
-            </Pressable>
-          )}
-        </View>
-
-        {/* Summary, History and Sales */}
-        {listHeader}
-
-        {filteredSales.length === 0
-          ? listEmpty
-          : filteredSales.map((sale) => (
-              <View key={sale.id}>{renderSale({ item: sale })}</View>
-            ))}
-      </ScrollView>
-      {/* Payment Filter Popup */}
-      <Modal
-        visible={showFilterModal}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onShow={() => sheetTranslateY.setValue(0)}
-        onRequestClose={() => setShowFilterModal(false)}
-      >
-        <View style={styles.filterModalOverlay}>
-          {/* Background - tap to close */}
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setShowFilterModal(false)}
-          />
-
-          {/* Animated Bottom Sheet */}
-          <Animated.View
-            style={[
-              styles.filterModalContent,
-              {
-                backgroundColor: colors.surface,
-                transform: [{ translateY: sheetTranslateY }],
-              },
-            ]}
-          >
-            {/* Draggable Handle */}
-            <View
-              {...sheetPanResponder.panHandlers}
-              style={{ alignItems: "center", paddingVertical: 8 }}
-            >
-              <View style={styles.modalHandle} />
-            </View>
-
-            {/* Modal Header */}
-            <View style={styles.filterModalHeader}>
-              <View>
-                <Text style={[styles.filterModalTitle, { color: colors.text }]}>
-                  Payment status
-                </Text>
-
-                <Text
-                  style={[
-                    styles.filterModalSubtitle,
-                    { color: colors.textSecondary },
-                  ]}
-                >
-                  Choose which sales you want to see
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={() => setShowFilterModal(false)}
-                style={[
-                  styles.modalCloseButton,
-                  { backgroundColor: colors.iconBackground },
-                ]}
-                hitSlop={8}
-              >
-                <X size={19} color={colors.text} />
-              </Pressable>
-            </View>
-
-            {/* Filter Options */}
-            <View style={styles.filterOptions}>
-              {filters.map((filter) => {
-                const selected = draftFilter === filter.value;
-
-                return (
-                  <Pressable
-                    key={filter.value}
-                    onPress={() => setDraftFilter(filter.value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
+            <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
+              <View style={styles.sheetHeader}>
+                <Pressable onPress={() => setPickerTarget(null)} hitSlop={10}>
+                  <Text
                     style={[
-                      styles.filterOption,
-                      selected && {
-                        backgroundColor: colors.iconBackground,
-                        borderColor: colors.primary,
-                      },
-                      !selected && { borderColor: colors.border },
+                      styles.sheetAction,
+                      { color: colors.textSecondary },
                     ]}
                   >
-                    <View style={styles.filterOptionLeft}>
-                      <View
-                        style={[
-                          styles.radioOuter,
-                          {
-                            borderColor: selected
-                              ? colors.primary
-                              : colors.border,
-                          },
-                        ]}
-                      >
-                        {selected && (
-                          <View
-                            style={[
-                              styles.radioInner,
-                              { backgroundColor: colors.primary },
-                            ]}
-                          />
-                        )}
-                      </View>
-
-                      <View>
-                        <Text
-                          style={[
-                            styles.filterOptionTitle,
-                            { color: colors.text },
-                          ]}
-                        >
-                          {filter.value === "all" ? "All sales" : filter.label}
-                        </Text>
-
-                        <Text
-                          style={[
-                            styles.filterOptionSubtitle,
-                            { color: colors.textSecondary },
-                          ]}
-                        >
-                          {filter.value === "all"
-                            ? "Show every sale"
-                            : `Show ${filter.label.toLowerCase()} sales`}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.filterOptionRight}>
-                      <Text
-                        style={[
-                          styles.filterOptionCount,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        {summary.counts[filter.value]}
-                      </Text>
-
-                      {selected && <Check size={18} color={colors.primary} />}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Footer */}
-            <View style={styles.filterModalFooter}>
-              <Pressable
-                onPress={() => setDraftFilter("all")}
-                style={[
-                  styles.resetFilterButton,
-                  { borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.resetFilterText, { color: colors.text }]}>
-                  Reset
+                    Cancel
+                  </Text>
+                </Pressable>
+                <Text style={[styles.sheetTitle, { color: colors.text }]}>
+                  {pickerTarget === "from" ? "From date" : "To date"}
                 </Text>
-              </Pressable>
+                <Pressable onPress={confirmIosDate} hitSlop={10}>
+                  <Text style={[styles.sheetAction, { color: colors.primary }]}>
+                    Done
+                  </Text>
+                </Pressable>
+              </View>
 
-              <Pressable
-                onPress={() => {
-                  setActiveFilter(draftFilter);
-                  setShowFilterModal(false);
-                }}
-                style={[
-                  styles.doneFilterButton,
-                  { backgroundColor: colors.primary },
-                ]}
-              >
-                <Text style={styles.doneFilterText}>Done</Text>
-              </Pressable>
+              <DateTimePicker
+                value={iosDraft}
+                mode="date"
+                display="spinner"
+                themeVariant={
+                  colors.background === "#FFFFFF" ? "light" : "dark"
+                }
+                textColor={colors.text}
+                minimumDate={pickerMin}
+                maximumDate={pickerMax}
+                onChange={(_, selected) => selected && setIosDraft(selected)}
+                style={styles.iosPicker}
+              />
             </View>
-          </Animated.View>
-        </View>
-      </Modal>
+          </View>
+        </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Small presentational pieces                                                */
+/* -------------------------------------------------------------------------- */
+
+function StatColumn({
+  styles,
+  label,
+  value,
+  dot,
+}: {
+  styles: Styles;
+  label: string;
+  value: string;
+  dot: string;
+}) {
+  return (
+    <View style={styles.statsColumn}>
+      <View style={styles.statsLabelRow}>
+        <View style={[styles.statsDot, { backgroundColor: dot }]} />
+        <Text style={styles.statsSmallLabel}>{label}</Text>
+      </View>
+      <Text style={styles.statsSmall} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function DatePill({
+  styles,
+  colors,
+  placeholder,
+  value,
+  onPress,
+  onClear,
+}: {
+  styles: Styles;
+  colors: ThemeColors;
+  placeholder: string;
+  value: Date | null;
+  onPress: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={
+        value ? `${placeholder}: ${formatPickerDate(value)}` : placeholder
+      }
+      style={[
+        styles.datePill,
+        {
+          backgroundColor: colors.inputBackground,
+          borderColor: value ? colors.primary : colors.border,
+        },
+      ]}
+    >
+      <Calendar
+        size={15}
+        color={value ? colors.primary : colors.textSecondary}
+      />
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.datePillText,
+          { color: value ? colors.text : colors.textSecondary },
+        ]}
+      >
+        {value ? formatPickerDate(value) : placeholder}
+      </Text>
+      {value ? (
+        <Pressable
+          onPress={onClear}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={`Clear ${placeholder.toLowerCase()}`}
+        >
+          <X size={15} color={colors.textSecondary} />
+        </Pressable>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Styles                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const H_PAD = 18;
+
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    /* ---- Payment Filter Popup ---- */
+    container: { flex: 1 },
 
-    filterPopupButton: {
-      height: 42,
-      alignSelf: "flex-start",
-      minWidth: 105,
-      paddingHorizontal: 14,
-      borderRadius: 22,
-      borderWidth: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-    },
+    row: { flexDirection: "row", alignItems: "center", gap: 8 },
+    flexShrink: { flex: 1, minWidth: 0 },
+    alignEnd: { alignItems: "flex-end" },
+    pressed: { opacity: 0.75, transform: [{ scale: 0.985 }] },
 
-    filterPopupText: {
-      fontSize: 13,
-      fontWeight: "600",
-    },
-
-    filterActiveDot: {
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      position: "absolute",
-      top: "-5",
-      right: "-5",
-    },
-
-    filterModalOverlay: {
-      flex: 1,
-      backgroundColor: "rgba(0,0,0,0.45)",
-      justifyContent: "flex-end",
-    },
-
-    filterModalContent: {
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      paddingHorizontal: 20,
-      paddingTop: 12,
-      paddingBottom: 28,
-    },
-
-    modalHandle: {
-      width: 38,
-      height: 4,
-      borderRadius: 4,
-      backgroundColor: colors.border,
-      alignSelf: "center",
-      marginBottom: 22,
-    },
-
-    filterModalHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: 22,
-    },
-
-    filterModalTitle: {
-      fontSize: 19,
-      fontWeight: "700",
-    },
-
-    filterModalSubtitle: {
-      fontSize: 12,
-      marginTop: 4,
-    },
-
-    modalCloseButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    filterOptions: {
-      gap: 10,
-    },
-
-    filterOption: {
-      minHeight: 68,
-      borderWidth: 1,
-      borderRadius: 12,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-
-    filterOptionLeft: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-    },
-
-    radioOuter: {
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      borderWidth: 1.5,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    radioInner: {
-      width: 10,
-      height: 10,
-      borderRadius: 5,
-    },
-
-    filterOptionTitle: {
-      fontSize: 14,
-      fontWeight: "600",
-    },
-
-    filterOptionSubtitle: {
-      fontSize: 11,
-      marginTop: 4,
-    },
-
-    filterOptionRight: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-    },
-
-    filterOptionCount: {
-      fontSize: 13,
-      fontWeight: "600",
-    },
-
-    filterModalFooter: {
-      flexDirection: "row",
-      gap: 10,
-      marginTop: 24,
-    },
-
-    resetFilterButton: {
-      flex: 1,
-      height: 46,
-      borderRadius: 10,
-      borderWidth: 1,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    resetFilterText: {
-      fontSize: 14,
-      fontWeight: "600",
-    },
-
-    doneFilterButton: {
-      flex: 1,
-      height: 46,
-      borderRadius: 10,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    doneFilterText: {
-      color: colors.onPrimary,
-      fontSize: 14,
-      fontWeight: "600",
-    },
-    dateFilterRow: {
-      flexDirection: "row",
-      gap: 10,
-      marginBottom: 12,
-    },
-
-    dateInputWrapper: {
-      flex: 1,
-    },
-
-    dateLabel: {
-      fontSize: 12,
-      fontWeight: "500",
-      marginBottom: 6,
-    },
-
-    dateInput: {
-      height: 40,
-      borderWidth: 1,
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      justifyContent: "center",
-      fontSize: 13,
-    },
-
-    clearFiltersButton: {
-      flexDirection: "row",
-      alignItems: "center",
-      alignSelf: "flex-end",
-      gap: 5,
-      marginBottom: 12,
-    },
-
-    clearFiltersText: {
-      fontSize: 12,
-      fontWeight: "600",
-    },
-    container: { flex: 1, paddingHorizontal: 18 },
-
-    /* ---- Header ---- */
+    /* Header */
     header: {
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      marginTop: 12,
-      marginBottom: 16,
+      paddingHorizontal: H_PAD,
+      marginTop: 8,
+      marginBottom: 14,
     },
     backButton: {
       width: 40,
@@ -1137,125 +1038,253 @@ function createStyles(colors: ThemeColors) {
       alignItems: "center",
       justifyContent: "center",
     },
-    headerText: { flex: 1 },
     title: { fontSize: 24, fontWeight: "600" },
-    subtitle: { fontSize: 13, marginTop: 2 },
-    addButton: {
-      height: 42,
-      paddingHorizontal: 14,
-      borderRadius: 8,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-    },
-    addButtonText: { color: colors.onPrimary, fontSize: 14, fontWeight: "600" },
+    subtitle: { fontSize: 13, marginTop: 1 },
 
-    /* ---- Search + filters ---- */
+    /* Search */
     searchContainer: {
       height: 48,
-      borderWidth: 1,
-      borderRadius: 8,
+      marginHorizontal: H_PAD,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderRadius: 12,
       paddingHorizontal: 14,
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      marginBottom: 12,
     },
-    searchInput: { flex: 1, fontSize: 14 },
+    searchInput: {
+      flex: 1,
+      fontSize: 15,
+      paddingVertical: Platform.OS === "android" ? 0 : 2,
+    },
 
-    /* ---- Summary ---- */
-    listContent: { paddingBottom: 30 },
-    statsCard: { borderRadius: 10, padding: 18, marginBottom: 20 },
-    statsLabel: { color: colors.onHeader, fontSize: 13 },
+    /* Status chips */
+    chipsWrap: { marginTop: 12, marginBottom: 10, marginEnd: 1 },
+    chips: { paddingHorizontal: H_PAD, gap: 8 },
+    chip: {
+      minHeight: 38,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+      paddingHorizontal: 14,
+      borderRadius: 19,
+      borderWidth: 1,
+    },
+    chipText: { fontSize: 13, fontWeight: "600" },
+    chipCount: {
+      fontSize: 12,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
+      opacity: 0.85,
+    },
+
+    /* List */
+    listContent: {
+      paddingHorizontal: H_PAD,
+      paddingTop: 14,
+      paddingBottom: 40,
+    },
+
+    /* Summary card */
+    statsCard: {
+      borderRadius: 16,
+      paddingHorizontal: 18,
+      paddingTop: 16,
+      paddingBottom: 14,
+      marginBottom: 14,
+      ...cardElevation,
+    },
+
+    statsLabel: { color: colors.onHeader, fontSize: 13, fontWeight: "500" },
     statsValue: {
       color: colors.onPrimary,
       fontSize: 30,
-      fontWeight: "600",
+      fontWeight: "700",
+      letterSpacing: -0.5,
       marginTop: 4,
+      fontVariant: ["tabular-nums"],
     },
     statsDivider: {
-      height: 1,
-      backgroundColor: "#FFFFFF33",
-      marginVertical: 14,
+      height: StyleSheet.hairlineWidth * 2,
+      backgroundColor: "rgba(255,255,255,0.28)",
+      marginVertical: 12,
     },
-    statsBottom: { flexDirection: "row", gap: 20 },
-    statsColumn: { flex: 1 },
+    statsBottom: { flexDirection: "row", gap: 14 },
+    statsColumn: { flex: 1, minWidth: 0 },
+    statsLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    statsDot: { width: 7, height: 7, borderRadius: 4 },
     statsSmallLabel: { color: colors.onHeader, fontSize: 11 },
-    statsSmall: { fontSize: 14, fontWeight: "600", marginTop: 3 },
+    statsSmall: {
+      color: colors.onPrimary,
+      fontSize: 13,
+      fontWeight: "600",
+      marginTop: 4,
+      fontVariant: ["tabular-nums"],
+    },
 
+    /* Date pills */
+    dateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      marginBottom: 18,
+    },
+    datePill: {
+      flex: 1,
+      height: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderRadius: 10,
+    },
+    datePillText: { flex: 1, fontSize: 13 },
+
+    /* Results heading */
     historyHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       marginBottom: 12,
+      minHeight: 28,
     },
-    sectionTitle: { fontSize: 16, fontWeight: "600" },
-    count: { fontSize: 12 },
+    sectionTitle: { fontSize: 17, fontWeight: "700", letterSpacing: -0.2 },
+    count: { fontSize: 13 },
+    clearButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    clearText: { fontSize: 13, fontWeight: "600" },
 
-    /* ---- Sale card ---- */
-    saleCard: {
-      borderRadius: 10,
-      padding: 15,
-      borderWidth: 1,
+    /* Sale card */
+    card: {
+      borderRadius: 14,
+      padding: 14,
+      borderWidth: StyleSheet.hairlineWidth * 2,
       marginBottom: 12,
+      overflow: Platform.OS === "android" ? "hidden" : "visible",
+      ...cardElevation,
     },
-    pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
-    saleTop: { flexDirection: "row", alignItems: "center", gap: 10 },
-    saleInfo: { flex: 1 },
-    saleNumber: { fontSize: 15, fontWeight: "600" },
-    date: { fontSize: 12, marginTop: 3 },
-    badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+    cardTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    saleNumber: { fontSize: 16, fontWeight: "700", letterSpacing: -0.2 },
+    caption: { fontSize: 12, marginTop: 2 },
+    badge: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 20,
+      maxWidth: 130,
+    },
     badgeText: { fontSize: 11, fontWeight: "600" },
 
-    customerRow: { marginTop: 12 },
-    customerName: { fontSize: 14, fontWeight: "600" },
-    phone: { fontSize: 12, marginTop: 2 },
+    customerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      marginTop: 14,
+    },
+    avatar: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    avatarText: { fontSize: 14, fontWeight: "700" },
+    customerName: { fontSize: 15, fontWeight: "600" },
 
-    saleDivider: { height: 1, marginVertical: 13 },
-    amountRow: { flexDirection: "row", gap: 10 },
-    amountColumn: { flex: 1 },
-    amountLabel: { fontSize: 11, marginBottom: 4 },
-    totalAmount: { fontSize: 14, fontWeight: "600" },
-    amountValue: { fontSize: 13, fontWeight: "600" },
-    paid: { color: colors.success },
-    due: { color: colors.danger },
+    progressTrack: {
+      height: 2,
+      borderRadius: 2,
+      overflow: "hidden",
+      marginTop: 14,
+    },
+    progressFill: { height: "100%", borderRadius: 2 },
 
-    /* ---- Loading / error / empty ---- */
-    center: { paddingVertical: 50, alignItems: "center" },
+    amountRow: { flexDirection: "row", gap: 10, marginTop: 12 },
+    amountColumn: { flex: 1, minWidth: 0 },
+    amountLabel: { fontSize: 11, marginBottom: 3 },
+    amountValue: {
+      fontSize: 14,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
+    },
+
+    /* Loading / error / empty */
+    center: { paddingVertical: 60, alignItems: "center" },
     errorBox: {
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
       backgroundColor: colors.dangerSoft,
-      borderRadius: 8,
+      borderRadius: 10,
       padding: 12,
       marginBottom: 14,
     },
     errorText: { flex: 1, color: colors.danger, fontSize: 13 },
-    retryText: { color: colors.danger, fontSize: 13, fontWeight: "600" },
+    retryText: { color: colors.danger, fontSize: 13, fontWeight: "700" },
+
     emptyContainer: {
       alignItems: "center",
-      borderRadius: 10,
-      padding: 30,
-      marginTop: 4,
+      borderRadius: 14,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      paddingVertical: 32,
+      paddingHorizontal: 24,
     },
-    emptyTitle: { fontSize: 15, fontWeight: "600", marginTop: 14 },
+    emptyIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    emptyTitle: { fontSize: 16, fontWeight: "700", marginTop: 14 },
     emptyDescription: {
-      fontSize: 12,
+      fontSize: 13,
       textAlign: "center",
       lineHeight: 19,
       marginTop: 6,
     },
     emptyButton: {
       marginTop: 18,
-      paddingHorizontal: 20,
-      paddingVertical: 11,
-      borderRadius: 8,
+      minHeight: 44,
+      paddingHorizontal: 22,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
     },
     emptyButtonText: {
       color: colors.onPrimary,
-      fontSize: 13,
+      fontSize: 14,
       fontWeight: "600",
     },
+
+    /* iOS date sheet */
+    sheetOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.4)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      paddingBottom: 28,
+    },
+    sheetHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+    },
+    sheetTitle: { fontSize: 16, fontWeight: "700" },
+    sheetAction: { fontSize: 16, fontWeight: "600" },
+    iosPicker: { alignSelf: "center", width: "100%" },
   });
 }

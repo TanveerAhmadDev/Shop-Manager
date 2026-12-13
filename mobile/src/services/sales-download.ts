@@ -254,12 +254,6 @@ function saveSale(
       localCustomerId = getLocalCustomerId(sale.customer_id, localShopId);
 
       if (!localCustomerId) {
-        console.log("MISSING CUSTOMER DURING SALES DOWNLOAD:", {
-          customerId: sale.customer_id,
-          customerName: sale.customer_name,
-          localShopId,
-        });
-
         throw new Error(
           `Customer "${sale.customer_name ?? sale.customer_id}" was not found locally.`,
         );

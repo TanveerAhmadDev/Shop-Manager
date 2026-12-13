@@ -129,6 +129,16 @@ export function initializeDatabase() {
     ON categories(shop_id, name COLLATE NOCASE);
   `);
 
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS sale_returns (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  return_total_paisa INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+  `);
+
   // Products
   db.execSync(`
     CREATE TABLE IF NOT EXISTS products (

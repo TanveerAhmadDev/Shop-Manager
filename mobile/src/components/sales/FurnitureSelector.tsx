@@ -7,7 +7,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Check, Plus, Search, X, Armchair } from "lucide-react-native";
+import {
+  Check,
+  Plus,
+  Search,
+  X,
+  Armchair,
+  PlusIcon,
+  MinusIcon,
+} from "lucide-react-native";
 import type { NewSaleInventoryItem } from "@/services/new-sale-local";
 import { useTheme } from "@/theme/ThemeContext";
 import { ScrollView } from "react-native";
@@ -25,13 +33,31 @@ export default function FurnitureSelector({
   loading,
   onAddItems,
 }: Props) {
-  const [quantity, setQuantity] = useState("1");
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+
   const [selectionError, setSelectionError] = useState("");
   const [search, setSearch] = useState("");
   const [isFocused, setIsFocused] = useState(false);
 
   const { colors } = useTheme();
   const styles = createStyles(colors);
+
+  function getQuantity(itemId: string) {
+    return quantities[itemId] ?? 1;
+  }
+
+  function updateQuantity(itemId: string, change: number, max: number) {
+    setQuantities((prev) => {
+      const current = prev[itemId] ?? 1;
+
+      return {
+        ...prev,
+        [itemId]: Math.min(max, Math.max(1, current + change)),
+      };
+    });
+
+    setSelectionError("");
+  }
 
   const filteredInventory = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -54,15 +80,8 @@ export default function FurnitureSelector({
   }, [inventory, search]);
 
   function handleAddItem(item: NewSaleInventoryItem) {
-    const requestedQuantity = Number(quantity);
+    const requestedQuantity = getQuantity(item.id);
 
-    if (!Number.isInteger(requestedQuantity) || requestedQuantity < 1) {
-      setSelectionError("Enter a quantity of at least 1.");
-      return;
-    }
-
-    // Find all unselected available units of this same product.
-    // The searched model is prioritised, followed by other model numbers.
     const availableUnits = inventory
       .filter(
         (unit) =>
@@ -79,15 +98,17 @@ export default function FurnitureSelector({
       });
 
     if (availableUnits.length < requestedQuantity) {
-      setSelectionError(
-        `Only ${availableUnits.length} unselected unit(s) of ${item.product_name} are available.`,
-      );
+      setSelectionError(`Only ${availableUnits.length} unit(s) are available.`);
       return;
     }
 
     onAddItems(availableUnits.slice(0, requestedQuantity));
 
-    setQuantity("1");
+    setQuantities((prev) => ({
+      ...prev,
+      [item.id]: 1,
+    }));
+
     setSelectionError("");
     setSearch("");
     setIsFocused(false);
@@ -149,27 +170,6 @@ export default function FurnitureSelector({
       </View>
 
       {/* Quantity */}
-      <View style={styles.quantityRow}>
-        <View style={styles.quantityInfo}>
-          <Text style={styles.quantityLabel}>Quantity to add</Text>
-          <Text style={styles.quantityHint}>
-            Select multiple units of the same product
-          </Text>
-        </View>
-
-        <TextInput
-          style={styles.quantityInput}
-          value={quantity}
-          onChangeText={(value) => {
-            setQuantity(value.replace(/[^0-9]/g, ""));
-            setSelectionError("");
-          }}
-          keyboardType="number-pad"
-          placeholder="1"
-          placeholderTextColor={colors.textSecondary}
-          selectTextOnFocus
-        />
-      </View>
 
       {/* Selection error */}
       {!!selectionError && (
@@ -186,9 +186,9 @@ export default function FurnitureSelector({
         </View>
       ) : showResults ? (
         <View style={styles.resultsBox}>
-          <Text style={styles.resultCount}>
+          {/* <Text style={styles.resultCount}>
             {filteredInventory.length} matching inventory item(s)
-          </Text>
+          </Text> */}
 
           {filteredInventory.length === 0 ? (
             <View style={styles.emptyState}>
@@ -207,7 +207,7 @@ export default function FurnitureSelector({
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator
             >
-              {filteredInventory.slice(0, 40).map((item) => {
+              {filteredInventory.map((item) => {
                 const added = selectedItemIds.includes(item.id);
 
                 const availableForProduct = inventory.filter(
@@ -217,53 +217,83 @@ export default function FurnitureSelector({
                 ).length;
 
                 return (
-                  <View key={item.id} style={styles.inventoryCard}>
-                    <View style={styles.inventoryInfo}>
-                      <Text style={styles.productName}>
-                        {item.product_name}
-                      </Text>
-
-                      <Text style={styles.modelNumber}>
-                        Model: {item.model_number}
-                      </Text>
-
-                      {!![item.brand, item.material, item.color].filter(Boolean)
-                        .length && (
-                        <Text style={styles.productDetails}>
-                          {[item.brand, item.material, item.color]
-                            .filter(Boolean)
-                            .join(" • ")}
+                  <Pressable key={item.id} onPress={() => handleAddItem(item)}>
+                    <View style={styles.inventoryCard}>
+                      <View style={styles.inventoryInfo}>
+                        <Text style={styles.productName}>
+                          {item.product_name}
                         </Text>
-                      )}
 
-                      <Text style={styles.stockText}>
-                        {added
-                          ? "This unit is already in the sale"
-                          : `${availableForProduct} unit(s) available for this product`}
-                      </Text>
+                        <Text style={styles.modelNumber}>
+                          Model: {item.model_number}
+                        </Text>
+
+                        {!![item.brand, item.material, item.color].filter(
+                          Boolean,
+                        ).length && (
+                          <Text style={styles.productDetails}>
+                            {[item.brand, item.material, item.color]
+                              .filter(Boolean)
+                              .join(" • ")}
+                          </Text>
+                        )}
+
+                        <Text style={styles.stockText}>
+                          {added
+                            ? "This unit is already in the sale"
+                            : `${availableForProduct} unit(s) available for this product`}
+                        </Text>
+                      </View>
+
+                      <View style={styles.quantityControl}>
+                        <Pressable
+                          onPress={() =>
+                            updateQuantity(item.id, -1, availableForProduct)
+                          }
+                          disabled={
+                            availableForProduct <= 0 ||
+                            getQuantity(item.id) <= 1
+                          }
+                          style={styles.quantityButton}
+                        >
+                          <MinusIcon
+                            size={17}
+                            color={
+                              availableForProduct <= 0 ||
+                              getQuantity(item.id) <= 1
+                                ? colors.textSecondary
+                                : colors.text
+                            }
+                          />
+                        </Pressable>
+
+                        <TextInput
+                          value={String(getQuantity(item.id))}
+                          editable={false}
+                          selectTextOnFocus={false}
+                          showSoftInputOnFocus={false}
+                          style={styles.quantityValue}
+                        />
+
+                        <Pressable
+                          onPress={() =>
+                            updateQuantity(item.id, 1, availableForProduct)
+                          }
+                          disabled={availableForProduct <= getQuantity(item.id)}
+                          style={styles.quantityButton}
+                        >
+                          <PlusIcon
+                            size={17}
+                            color={
+                              availableForProduct <= getQuantity(item.id)
+                                ? colors.textSecondary
+                                : colors.text
+                            }
+                          />
+                        </Pressable>
+                      </View>
                     </View>
-
-                    <Pressable
-                      style={[styles.addButton, added && styles.addedButton]}
-                      disabled={added || availableForProduct === 0}
-                      onPress={() => handleAddItem(item)}
-                    >
-                      {added ? (
-                        <Check size={16} color={colors.success} />
-                      ) : (
-                        <Plus size={16} color={colors.onPrimary} />
-                      )}
-
-                      <Text
-                        style={[
-                          styles.addButtonText,
-                          added && styles.addedButtonText,
-                        ]}
-                      >
-                        {added ? "Added" : `Add ${quantity || "1"}`}
-                      </Text>
-                    </Pressable>
-                  </View>
+                  </Pressable>
                 );
               })}
             </ScrollView>
@@ -282,6 +312,35 @@ export default function FurnitureSelector({
 
 function createStyles(colors: any) {
   return StyleSheet.create({
+    quantityControl: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      height: 40,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      backgroundColor: colors.inputBackground,
+      paddingHorizontal: 5,
+      gap: 5,
+    },
+
+    quantityButton: {
+      width: 30,
+      height: 32,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    quantityValue: {
+      width: 28,
+      height: 36,
+      padding: 0,
+      textAlign: "center",
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.text,
+    },
     inventoryList: {
       maxHeight: 350,
     },
@@ -386,7 +445,7 @@ function createStyles(colors: any) {
     },
 
     quantityInput: {
-      width: 76,
+      width: "fit-content",
       height: 42,
       borderWidth: 1,
       borderColor: colors.border,
@@ -407,7 +466,6 @@ function createStyles(colors: any) {
     },
 
     resultsBox: {
-      marginTop: 12,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: 8,

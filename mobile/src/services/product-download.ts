@@ -18,10 +18,6 @@ export async function downloadProducts() {
   while (true) {
     const response = await getCloudProducts(page, limit);
 
-    console.log("Cloud products response:", response);
-    console.log("Cloud products count:", response.data?.length);
-    console.log("Cloud pagination:", response.pagination);
-
     for (const cloudProduct of response.data) {
       // Check whether this product has pending local changes.
       const pendingChange = db.getFirstSync<{ id: string }>(

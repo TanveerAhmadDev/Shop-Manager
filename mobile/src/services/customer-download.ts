@@ -25,11 +25,6 @@ type ApiResponse = {
 export async function downloadCustomers() {
   const shop = getShop();
 
-  console.log("CUSTOMER DOWNLOAD SHOP:", {
-    id: shop?.id,
-    cloud_id: shop?.cloud_id,
-  });
-
   if (!shop) {
     throw new Error("Local shop not found.");
   }
@@ -213,14 +208,6 @@ export async function downloadCustomers() {
    FROM customers
    ORDER BY name;`,
   );
-
-  console.log("CUSTOMER DOWNLOAD RESULT:", {
-    downloaded,
-    skipped,
-    totalPages,
-  });
-
-  console.log("LOCAL CUSTOMERS AFTER DOWNLOAD:", localCustomers);
 
   return {
     success: true,

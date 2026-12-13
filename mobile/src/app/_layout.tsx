@@ -144,6 +144,11 @@ function AppInitializer() {
       <Stack.Screen name="login" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="sales/new" />
+      <Stack.Screen name="sales/[id]" />
+      <Stack.Screen name="sales/[id]/invoice" />
+      <Stack.Screen name="sales/[id]/return" />
+      <Stack.Screen name="sales/returns" />
+      <Stack.Screen name="sales/returns/[returnId]" />
       <Stack.Screen name="purchases" />
       <Stack.Screen name="shop-profile" />
       <Stack.Screen name="edit-shop" />
@@ -157,7 +162,6 @@ function AppInitializer() {
       <Stack.Screen name="expenses/index" />
       <Stack.Screen name="expenses/[id]" />
       <Stack.Screen name="suppliers/index" />
-      <Stack.Screen name="suppliers/new" />
       <Stack.Screen name="suppliers/[id]" />
     </Stack>
   );

@@ -3,17 +3,20 @@ import {
   ArrowLeft,
   Check,
   FolderOpen,
-  Layers,
   Pencil,
   Plus,
   Tag,
   X,
 } from "lucide-react-native";
-import { useMemo, useCallback, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   Alert,
   FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -29,6 +32,85 @@ import {
 } from "@/database/product-database";
 import { useTheme, type ThemeColors } from "@/theme/ThemeContext";
 
+type Styles = ReturnType<typeof createStyles>;
+
+const elevation = Platform.select({
+  ios: {
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  android: { elevation: 2 },
+  default: {},
+});
+
+/* -------------------------------------------------------------------------- */
+/*  Category card                                                              */
+/* -------------------------------------------------------------------------- */
+
+const CategoryCard = memo(function CategoryCard({
+  item,
+  colors,
+  styles,
+  onEdit,
+}: {
+  item: Category;
+  colors: ThemeColors;
+  styles: Styles;
+  onEdit: (category: Category) => void;
+}) {
+  const description = item.description?.trim();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${item.name}. ${description || "No description"}`}
+      accessibilityHint="Edits this category"
+      android_ripple={{ color: colors.border }}
+      onPress={() => onEdit(item)}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        pressed && Platform.OS === "ios" && styles.pressed,
+      ]}
+    >
+      <View
+        style={[styles.cardIcon, { backgroundColor: colors.iconBackground }]}
+      >
+        <Tag size={21} color={colors.primary} />
+      </View>
+
+      <View style={styles.flexShrink}>
+        <Text
+          style={[styles.cardName, { color: colors.text }]}
+          numberOfLines={1}
+        >
+          {item.name}
+        </Text>
+        <Text
+          style={[
+            styles.cardDescription,
+            { color: description ? colors.textSecondary : colors.textTertiary },
+          ]}
+          numberOfLines={2}
+        >
+          {description || "No description"}
+        </Text>
+      </View>
+
+      <View
+        style={[styles.editIcon, { backgroundColor: colors.iconBackground }]}
+      >
+        <Pencil size={16} color={colors.primary} />
+      </View>
+    </Pressable>
+  );
+});
+
+/* -------------------------------------------------------------------------- */
+/*  Screen                                                                     */
+/* -------------------------------------------------------------------------- */
 
 export default function CategoriesScreen() {
   const { colors } = useTheme();
@@ -42,26 +124,26 @@ export default function CategoriesScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  const loadCategories = () => {
+  const loadCategories = useCallback(() => {
     setCategories(getCategories());
-  };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       loadCategories();
-    }, []),
+    }, [loadCategories]),
   );
 
-  function resetForm() {
+  const resetForm = useCallback(() => {
     setName("");
     setDescription("");
     setEditingId(null);
     setShowForm(false);
-  }
+  }, []);
 
   function handleSave() {
     if (!name.trim()) {
-      Alert.alert("Required", "Please enter a category name.");
+      Alert.alert("Name required", "Enter a name for this category.");
       return;
     }
 
@@ -74,548 +156,498 @@ export default function CategoriesScreen() {
 
       loadCategories();
       resetForm();
-
-      Alert.alert(
-        "Success",
-        editingId ? "Category updated." : "Category added.",
-      );
     } catch (error) {
       Alert.alert(
-        "Error",
+        "Couldn't save category",
         error instanceof Error
           ? error.message.includes("UNIQUE constraint")
-            ? "This category already exists."
+            ? "A category with this name already exists."
             : error.message
-          : "Something went wrong.",
+          : "Something went wrong. Please try again.",
       );
     }
   }
 
-  function handleEdit(category: Category) {
+  const handleEdit = useCallback((category: Category) => {
     setName(category.name);
     setDescription(category.description || "");
     setEditingId(category.id);
     setShowForm(true);
-  }
+  }, []);
+
+  const openNew = useCallback(() => {
+    setName("");
+    setDescription("");
+    setEditingId(null);
+    setShowForm(true);
+  }, []);
+
+  const withDescription = useMemo(
+    () => categories.filter((item) => item.description?.trim()).length,
+    [categories],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Category }) => (
+      <CategoryCard
+        item={item}
+        colors={colors}
+        styles={styles}
+        onEdit={handleEdit}
+      />
+    ),
+    [colors, styles, handleEdit],
+  );
+
+  const keyExtractor = useCallback((item: Category) => String(item.id), []);
+
+  const listHeader = (
+    <View>
+      <View style={[styles.statsCard, { backgroundColor: colors.primary }]}>
+        <Text style={styles.statsLabel}>Total categories</Text>
+        <Text style={styles.statsValue}>{categories.length}</Text>
+        <View style={styles.statsDivider} />
+        <Text style={styles.statsSmall}>
+          {withDescription} of {categories.length} have a description
+        </Text>
+      </View>
+
+      <View style={styles.listHeading}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          Your categories
+        </Text>
+        <Text style={[styles.count, { color: colors.textSecondary }]}>
+          Tap one to edit
+        </Text>
+      </View>
+    </View>
+  );
+
+  const listEmpty = (
+    <View
+      style={[
+        styles.emptyContainer,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <View
+        style={[styles.emptyIcon, { backgroundColor: colors.iconBackground }]}
+      >
+        <FolderOpen size={26} color={colors.primary} />
+      </View>
+      <Text style={[styles.emptyTitle, { color: colors.text }]}>
+        No categories yet
+      </Text>
+      <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+        Group your furniture, for example Bedroom or Office, so products are
+        easier to find.
+      </Text>
+      <Pressable
+        onPress={openNew}
+        style={({ pressed }) => [
+          styles.emptyButton,
+          { backgroundColor: colors.primary },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+      >
+        <Plus size={17} color={colors.onPrimary} />
+        <Text style={styles.emptyButtonText}>Add category</Text>
+      </Pressable>
+    </View>
+  );
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
-      {showForm ? (
-        <>
-          <View style={styles.formHeader}>
-            <Pressable onPress={resetForm} style={styles.headerIcon}>
-              <ArrowLeft size={21} color={colors.onPrimary} />
-            </Pressable>
+    <SafeAreaView
+      edges={["top"]}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <View style={styles.header}>
+        <Pressable
+          onPress={() => router.back()}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          hitSlop={8}
+        >
+          <ArrowLeft size={20} color={colors.primary} />
+        </Pressable>
 
-            <View style={styles.headerText}>
-              <Text style={styles.headerTitle}>
-                {editingId ? "Edit Category" : "New Category"}
-              </Text>
-              <Text style={styles.headerSubtitle}>
-                Organize your furniture products
-              </Text>
-            </View>
-          </View>
+        <View style={styles.flexShrink}>
+          <Text
+            style={[styles.title, { color: colors.text }]}
+            accessibilityRole="header"
+          >
+            Categories
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Organize your furniture
+          </Text>
+        </View>
 
-          <View style={styles.formContent}>
-            <View style={styles.formIntro}>
-              <View style={styles.formIcon}>
-                <Tag size={28} color={colors.primary} />
+        <Pressable
+          onPress={openNew}
+          accessibilityRole="button"
+          accessibilityLabel="Add category"
+          style={({ pressed }) => [
+            styles.addButton,
+            { backgroundColor: colors.primary },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Plus size={18} color={colors.onPrimary} />
+          <Text style={styles.addButtonText}>Add</Text>
+        </Pressable>
+      </View>
+
+      <FlatList
+        data={categories}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
+        initialNumToRender={10}
+      />
+
+      {/* Add / edit sheet */}
+      <Modal
+        visible={showForm}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={resetForm}
+      >
+        <KeyboardAvoidingView
+          style={styles.sheetOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={resetForm}
+            accessibilityLabel="Close form"
+          />
+
+          <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
+            <View
+              style={[styles.sheetHandle, { backgroundColor: colors.border }]}
+            />
+
+            <View style={styles.sheetHeader}>
+              <View style={styles.flexShrink}>
+                <Text style={[styles.sheetTitle, { color: colors.text }]}>
+                  {editingId ? "Edit category" : "New category"}
+                </Text>
+                <Text
+                  style={[styles.subtitle, { color: colors.textSecondary }]}
+                >
+                  A name is required. The description is optional.
+                </Text>
               </View>
-              <Text style={styles.formIntroTitle}>Category Information</Text>
-              <Text style={styles.formIntroText}>
-                Add a name and optional description for this category.
-              </Text>
+              <Pressable
+                onPress={resetForm}
+                hitSlop={8}
+                style={[
+                  styles.closeButton,
+                  { backgroundColor: colors.iconBackground },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <X size={19} color={colors.text} />
+              </Pressable>
             </View>
 
-            <View style={styles.form}>
-              <Text style={styles.label}>Category Name *</Text>
+            <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+              <Text style={[styles.label, { color: colors.text }]}>Name</Text>
               <TextInput
-                style={styles.input}
-                placeholder="e.g. Bedroom Furniture"
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.inputBackground,
+                    borderColor: colors.border,
+                    color: colors.text,
+                  },
+                ]}
+                placeholder="For example, Bedroom furniture"
                 placeholderTextColor={colors.textTertiary}
                 value={name}
                 onChangeText={setName}
                 autoCapitalize="words"
+                returnKeyType="next"
+                autoFocus
               />
 
-              <Text style={styles.label}>Description</Text>
+              <Text style={[styles.label, { color: colors.text }]}>
+                Description
+              </Text>
               <TextInput
-                style={[styles.input, styles.descriptionInput]}
-                placeholder="Describe this category (optional)"
+                style={[
+                  styles.input,
+                  styles.descriptionInput,
+                  {
+                    backgroundColor: colors.inputBackground,
+                    borderColor: colors.border,
+                    color: colors.text,
+                  },
+                ]}
+                placeholder="What goes in this category?"
                 placeholderTextColor={colors.textTertiary}
                 value={description}
                 onChangeText={setDescription}
                 multiline
                 textAlignVertical="top"
               />
+            </ScrollView>
 
-              <View style={styles.formActions}>
-                <Pressable style={styles.cancelButton} onPress={resetForm}>
-                  <X size={18} color={colors.textSecondary} />
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </Pressable>
-
-                <Pressable style={styles.saveButton} onPress={handleSave}>
-                  <Check size={18} color={colors.onPrimary} />
-                  <Text style={styles.saveText}>
-                    {editingId ? "Update Category" : "Save Category"}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </>
-      ) : (
-        <>
-          <View style={styles.header}>
-            <View style={styles.headerTop}>
+            <View style={styles.sheetActions}>
               <Pressable
-                onPress={() => router.back()}
-                style={styles.headerIcon}
+                style={({ pressed }) => [
+                  styles.cancelButton,
+                  { borderColor: colors.border },
+                  pressed && styles.pressed,
+                ]}
+                onPress={resetForm}
+                accessibilityRole="button"
               >
-                <ArrowLeft size={21} color={colors.onPrimary} />
+                <Text style={[styles.cancelText, { color: colors.text }]}>
+                  Cancel
+                </Text>
               </Pressable>
 
-              <View style={styles.headerText}>
-                <Text style={styles.headerTitle}>Categories</Text>
-                <Text style={styles.headerSubtitle}>
-                  Manage your furniture collection
-                </Text>
-              </View>
-
-              <View style={styles.headerTag}>
-                <Layers size={21} color={colors.onPrimary} />
-              </View>
-            </View>
-
-            <View style={styles.statsContainer}>
-              <View style={styles.statItem}>
-                <Text style={styles.statValue}>{categories.length}</Text>
-                <Text style={styles.statLabel}>Total Categories</Text>
-              </View>
-
-              <View style={styles.statDivider} />
-
-              <View style={styles.statItem}>
-                <Text style={styles.statValue}>
-                  {categories.filter((item) => item.description?.trim()).length}
-                </Text>
-                <Text style={styles.statLabel}>With Description</Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.content}>
-            <View style={styles.sectionHeader}>
-              <View>
-                <Text style={styles.sectionTitle}>Your Categories</Text>
-                <Text style={styles.sectionSubtitle}>
-                  {categories.length} categories available
-                </Text>
-              </View>
-
               <Pressable
-                style={styles.addButton}
-                onPress={() => setShowForm(true)}
+                style={({ pressed }) => [
+                  styles.saveButton,
+                  { backgroundColor: colors.primary },
+                  pressed && styles.pressed,
+                ]}
+                onPress={handleSave}
+                accessibilityRole="button"
               >
-                <Plus size={19} color={colors.onPrimary} />
-                <Text style={styles.addButtonText}>Add New</Text>
+                <Check size={18} color={colors.onPrimary} />
+                <Text style={styles.saveText}>
+                  {editingId ? "Save changes" : "Add category"}
+                </Text>
               </Pressable>
             </View>
-
-            <FlatList
-              data={categories}
-              keyExtractor={(item) => item.id}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.list}
-              ListEmptyComponent={
-                <View style={styles.empty}>
-                  <View style={styles.emptyIcon}>
-                    <FolderOpen size={38} color={colors.primary} />
-                  </View>
-                  <Text style={styles.emptyTitle}>No categories yet</Text>
-                  <Text style={styles.emptyText}>
-                    Create your first category to organize your furniture
-                    products.
-                  </Text>
-
-                  <Pressable
-                    style={styles.emptyButton}
-                    onPress={() => setShowForm(true)}
-                  >
-                    <Plus size={18} color={colors.onPrimary} />
-                    <Text style={styles.addButtonText}>Create Category</Text>
-                  </Pressable>
-                </View>
-              }
-              renderItem={({ item, index }) => (
-                <View style={styles.categoryRow}>
-                  <View style={styles.categoryIcon}>
-                    <Tag size={22} color={colors.primary} />
-                  </View>
-
-                  <View style={styles.categoryInfo}>
-                    <Text style={styles.categoryIndex}>
-                      CATEGORY {String(index + 1).padStart(2, "0")}
-                    </Text>
-                    <Text style={styles.categoryName}>{item.name}</Text>
-                    <Text style={styles.categoryDescription} numberOfLines={2}>
-                      {item.description?.trim() || "No description added"}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    style={styles.editButton}
-                    onPress={() => handleEdit(item)}
-                  >
-                    <Pencil size={18} color={colors.primary} />
-                  </Pressable>
-                </View>
-              )}
-            />
           </View>
-        </>
-      )}
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+/* -------------------------------------------------------------------------- */
+/*  Styles                                                                     */
+/* -------------------------------------------------------------------------- */
 
-  header: {
-    backgroundColor: colors.headerBackground,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 24,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-  },
+const H_PAD = 18;
 
-  headerTop: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1 },
+    flexShrink: { flex: 1, minWidth: 0 },
+    pressed: { opacity: 0.8, transform: [{ scale: 0.985 }] },
 
-  headerIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 8,
-    backgroundColor: "rgba(255,255,255,0.13)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: H_PAD,
+      marginTop: 8,
+      marginBottom: 14,
+    },
+    backButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: colors.iconBackground,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    title: { fontSize: 26, fontWeight: "700", letterSpacing: -0.4 },
+    subtitle: { fontSize: 13, marginTop: 2 },
+    addButton: {
+      minHeight: 44,
+      paddingHorizontal: 14,
+      borderRadius: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    addButtonText: { color: colors.onPrimary, fontSize: 14, fontWeight: "600" },
 
-  headerText: {
-    flex: 1,
-    marginLeft: 13,
-  },
+    listContent: {
+      paddingHorizontal: H_PAD,
+      paddingTop: 4,
+      paddingBottom: 40,
+      flexGrow: 1,
+    },
 
-  headerTitle: {
-    color: colors.onPrimary,
-    fontSize: 21,
-    fontWeight: "700",
-  },
+    statsCard: {
+      borderRadius: 16,
+      paddingHorizontal: 18,
+      paddingTop: 16,
+      paddingBottom: 14,
+      marginBottom: 18,
+      ...elevation,
+    },
+    statsLabel: { color: colors.onHeader, fontSize: 13, fontWeight: "500" },
+    statsValue: {
+      color: colors.onPrimary,
+      fontSize: 34,
+      fontWeight: "700",
+      letterSpacing: -0.6,
+      marginTop: 2,
+      fontVariant: ["tabular-nums"],
+    },
+    statsDivider: {
+      height: StyleSheet.hairlineWidth * 2,
+      backgroundColor: "rgba(255,255,255,0.28)",
+      marginVertical: 12,
+    },
+    statsSmall: { color: colors.onHeader, fontSize: 12 },
 
-  headerSubtitle: {
-    color: colors.onHeader,
-    fontSize: 12,
-    marginTop: 4,
-  },
+    listHeading: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 12,
+    },
+    sectionTitle: { fontSize: 17, fontWeight: "700", letterSpacing: -0.2 },
+    count: { fontSize: 12 },
 
-  headerTag: {
-    width: 42,
-    height: 42,
-    borderRadius: 8,
-    backgroundColor: "rgba(255,255,255,0.13)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+    card: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 14,
+      borderRadius: 14,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      marginBottom: 12,
+      overflow: Platform.OS === "android" ? "hidden" : "visible",
+      ...elevation,
+    },
+    cardIcon: {
+      width: 46,
+      height: 46,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cardName: { fontSize: 15, fontWeight: "600", letterSpacing: -0.1 },
+    cardDescription: { fontSize: 12, marginTop: 3, lineHeight: 17 },
+    editIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  statsContainer: {
-    flexDirection: "row",
-    backgroundColor: "rgba(255,255,255,0.09)",
-    borderRadius: 10,
-    paddingVertical: 15,
-    marginTop: 24,
-  },
+    emptyContainer: {
+      alignItems: "center",
+      borderRadius: 14,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      paddingVertical: 32,
+      paddingHorizontal: 24,
+    },
+    emptyIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    emptyTitle: { fontSize: 16, fontWeight: "700", marginTop: 14 },
+    emptyText: {
+      fontSize: 13,
+      lineHeight: 19,
+      textAlign: "center",
+      marginTop: 6,
+      maxWidth: 290,
+    },
+    emptyButton: {
+      marginTop: 18,
+      minHeight: 44,
+      paddingHorizontal: 22,
+      borderRadius: 10,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+    },
+    emptyButtonText: {
+      color: colors.onPrimary,
+      fontSize: 14,
+      fontWeight: "600",
+    },
 
-  statItem: {
-    flex: 1,
-    alignItems: "center",
-  },
-
-  statValue: {
-    color: colors.onPrimary,
-    fontSize: 23,
-    fontWeight: "700",
-  },
-
-  statLabel: {
-    color: colors.onHeader,
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  statDivider: {
-    width: 1,
-    backgroundColor: "rgba(255,255,255,0.2)",
-  },
-
-  content: {
-    flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 24,
-  },
-
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 18,
-  },
-
-  sectionTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: "700",
-  },
-
-  sectionSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 4,
-  },
-
-  addButton: {
-    backgroundColor: colors.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    borderRadius: 8,
-    gap: 6,
-  },
-
-  addButtonText: {
-    color: colors.onPrimary,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-
-  list: {
-    paddingBottom: 25,
-    flexGrow: 1,
-  },
-
-  categoryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    padding: 14,
-    borderRadius: 10,
-    marginBottom: 11,
-  },
-
-  categoryIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  categoryInfo: {
-    flex: 1,
-    marginLeft: 13,
-  },
-
-  categoryIndex: {
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 1,
-    color: colors.primary,
-    marginBottom: 4,
-  },
-
-  categoryName: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.text,
-  },
-
-  categoryDescription: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  editButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 8,
-  },
-
-  empty: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 30,
-    paddingVertical: 65,
-  },
-
-  emptyIcon: {
-    width: 76,
-    height: 76,
-    borderRadius: 24,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  emptyTitle: {
-    color: colors.text,
-    fontSize: 17,
-    fontWeight: "700",
-    marginTop: 17,
-  },
-
-  emptyText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-    textAlign: "center",
-    marginTop: 7,
-  },
-
-  emptyButton: {
-    backgroundColor: colors.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 18,
-    paddingVertical: 13,
-    borderRadius: 8,
-    marginTop: 20,
-  },
-
-  formHeader: {
-    backgroundColor: colors.headerBackground,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-  },
-
-  formContent: {
-    padding: 20,
-  },
-
-  formIntro: {
-    alignItems: "center",
-    marginTop: 15,
-    marginBottom: 25,
-  },
-
-  formIcon: {
-    width: 68,
-    height: 68,
-    borderRadius: 22,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
-
-  formIntroTitle: {
-    fontSize: 19,
-    fontWeight: "700",
-    color: colors.text,
-  },
-
-  formIntroText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 6,
-    textAlign: "center",
-  },
-
-  form: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 18,
-  },
-
-  label: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.text,
-    marginBottom: 9,
-    marginTop: 12,
-  },
-
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    fontSize: 14,
-    color: colors.text,
-  },
-
-  descriptionInput: {
-    minHeight: 110,
-  },
-
-  formActions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 25,
-  },
-
-  cancelButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: colors.surfaceSecondary,
-  },
-
-  cancelText: {
-    color: colors.textSecondary,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-
-  saveButton: {
-    flex: 1.5,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-    paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: colors.primary,
-  },
-
-  saveText: {
-    color: colors.onPrimary,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-});
+    /* Sheet */
+    sheetOverlay: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingHorizontal: 20,
+      paddingTop: 10,
+      paddingBottom: Platform.OS === "ios" ? 32 : 20,
+      maxHeight: "90%",
+    },
+    sheetHandle: {
+      width: 38,
+      height: 4,
+      borderRadius: 2,
+      alignSelf: "center",
+      marginBottom: 14,
+    },
+    sheetHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 12,
+      marginBottom: 6,
+    },
+    sheetTitle: { fontSize: 20, fontWeight: "700", letterSpacing: -0.3 },
+    closeButton: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    label: { fontSize: 13, fontWeight: "600", marginBottom: 8, marginTop: 14 },
+    input: {
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      minHeight: 48,
+      paddingVertical: Platform.OS === "ios" ? 13 : 10,
+      fontSize: 15,
+    },
+    descriptionInput: { minHeight: 100 },
+    sheetActions: { flexDirection: "row", gap: 10, marginTop: 20 },
+    cancelButton: {
+      flex: 1,
+      minHeight: 48,
+      borderRadius: 12,
+      borderWidth: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cancelText: { fontSize: 14, fontWeight: "600" },
+    saveButton: {
+      flex: 1.6,
+      minHeight: 48,
+      borderRadius: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+    },
+    saveText: { color: colors.onPrimary, fontSize: 14, fontWeight: "600" },
+  });
+}

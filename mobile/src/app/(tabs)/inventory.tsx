@@ -1,21 +1,19 @@
 import {
   ArrowLeft,
   Boxes,
-  Check,
   CheckCircle2,
   ChevronRight,
   Package,
   Search,
-  SlidersHorizontal,
-  X,
 } from "lucide-react-native";
-import { useCallback, useRef, useState } from "react";
+import { ComponentRef, useCallback, useRef, useState } from "react";
 
 import {
   ActivityIndicator,
   FlatList,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -36,8 +34,9 @@ import {
 
 import { useTheme } from "@/theme/ThemeContext";
 import { Animated } from "react-native";
+import ScrollToTopButton from "@/components/ScrollToTopButton";
 
-const filters: { label: string; value: InventoryStatus }[] = [
+const FILTERS: { label: string; value: InventoryStatus }[] = [
   { label: "All", value: "all" },
   { label: "In Stock", value: "in_stock" },
   { label: "Sold", value: "sold" },
@@ -332,6 +331,22 @@ export default function InventoryScreen() {
     </View>
   );
 
+  const flatListRef = useRef<FlatList<InventoryItem>>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  const handleScroll = (event: any) => {
+    const scrollY = event.nativeEvent.contentOffset.y;
+
+    setShowScrollTop(scrollY > 300);
+  };
+
+  const scrollToTop = () => {
+    flatListRef.current?.scrollToOffset({
+      offset: 0,
+      animated: true,
+    });
+  };
+
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -348,20 +363,11 @@ export default function InventoryScreen() {
           <ArrowLeft size={20} color={colors.primary} />
         </Pressable>
 
-        <View style={styles.headerText}>
+        <View style={styles.flexShrink}>
           <Text style={[styles.title, { color: colors.text }]}>Inventory</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Manage your furniture stock.
           </Text>
-        </View>
-
-        <View
-          style={[
-            styles.headerIcon,
-            { backgroundColor: colors.iconBackground },
-          ]}
-        >
-          <Boxes size={23} color={colors.primary} />
         </View>
       </View>
 
@@ -386,237 +392,128 @@ export default function InventoryScreen() {
           autoCorrect={false}
           returnKeyType="search"
         />
-
-        {/* Vertical divider */}
-        <View
-          style={{
-            width: 1,
-            height: 24,
-            backgroundColor: colors.border,
-            marginHorizontal: 4,
-          }}
-        />
-
-        {/* Filter button */}
-        <Pressable
-          style={{ padding: 5 }}
-          onPress={() => {
-            setDraftFilter(activeFilter);
-            setShowFilterModal(true);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Open inventory filters"
+      </View>
+      <View style={[styles.chipsWrap]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          keyboardShouldPersistTaps="handled"
         >
-          <SlidersHorizontal size={19} color={colors.text} />
-        </Pressable>
+          {FILTERS.map((filter) => {
+            const selected = activeFilter === filter.value;
 
-        {search.length > 0 && (
-          <Pressable
-            onPress={() => setSearch("")}
-            hitSlop={10}
-            accessibilityLabel="Clear search"
-          >
-            <X size={18} color={colors.textSecondary} />
-          </Pressable>
-        )}
+            return (
+              <Pressable
+                key={filter.value}
+                onPress={() => setActiveFilter(filter.value)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${filter.label}, ${counts[filter.value]} inventory items`}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: selected ? colors.primary : colors.surface,
+                    borderColor: selected ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    {
+                      color: selected ? colors.onPrimary : colors.text,
+                    },
+                  ]}
+                >
+                  {filter.label}
+                </Text>
+
+                <Text
+                  style={[
+                    styles.chipCount,
+                    {
+                      color: selected ? colors.onPrimary : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {counts[filter.value]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <FlatList
+        ref={flatListRef}
         data={loading ? [] : items}
         keyExtractor={(item) => String(item.id)}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.listContent}
       />
-
+      <ScrollToTopButton visible={showScrollTop} onPress={scrollToTop} />
       {/* Inventory Filter Bottom Sheet */}
-      <Modal
-        visible={showFilterModal}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onShow={() => sheetTranslateY.setValue(0)}
-        onRequestClose={() => setShowFilterModal(false)}
-      >
-        <View style={styles.filterModalOverlay}>
-          {/* Background - tap to close */}
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setShowFilterModal(false)}
-          />
-
-          {/* Animated Bottom Sheet */}
-          <Animated.View
-            style={[
-              styles.filterModalContent,
-              {
-                backgroundColor: colors.surface,
-                transform: [{ translateY: sheetTranslateY }],
-              },
-            ]}
-          >
-            {/* Draggable Handle */}
-            <View
-              {...sheetPanResponder.panHandlers}
-              style={{ alignItems: "center", paddingVertical: 8 }}
-            >
-              <View style={styles.modalHandle} />
-            </View>
-
-            {/* Modal Header */}
-            <View style={styles.filterModalHeader}>
-              <View>
-                <Text style={[styles.filterModalTitle, { color: colors.text }]}>
-                  Inventory status
-                </Text>
-
-                <Text
-                  style={[
-                    styles.filterModalSubtitle,
-                    { color: colors.textSecondary },
-                  ]}
-                >
-                  Choose which items you want to see
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={() => setShowFilterModal(false)}
-                style={[
-                  styles.modalCloseButton,
-                  { backgroundColor: colors.iconBackground },
-                ]}
-                hitSlop={8}
-              >
-                <X size={19} color={colors.text} />
-              </Pressable>
-            </View>
-
-            {/* Filter Options */}
-            <View style={styles.filterOptions}>
-              {filters.map((filter) => {
-                const selected = draftFilter === filter.value;
-                const count = counts[filter.value] ?? 0;
-
-                return (
-                  <Pressable
-                    key={filter.value}
-                    onPress={() => setDraftFilter(filter.value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    style={[
-                      styles.filterOption,
-                      selected && {
-                        backgroundColor: colors.iconBackground,
-                        borderColor: colors.primary,
-                      },
-                      !selected && { borderColor: colors.border },
-                    ]}
-                  >
-                    <View style={styles.filterOptionLeft}>
-                      <View
-                        style={[
-                          styles.radioOuter,
-                          {
-                            borderColor: selected
-                              ? colors.primary
-                              : colors.border,
-                          },
-                        ]}
-                      >
-                        {selected && (
-                          <View
-                            style={[
-                              styles.radioInner,
-                              { backgroundColor: colors.primary },
-                            ]}
-                          />
-                        )}
-                      </View>
-
-                      <View>
-                        <Text
-                          style={[
-                            styles.filterOptionTitle,
-                            { color: colors.text },
-                          ]}
-                        >
-                          {filter.value === "all"
-                            ? "All inventory"
-                            : filter.label}
-                        </Text>
-
-                        <Text
-                          style={[
-                            styles.filterOptionSubtitle,
-                            { color: colors.textSecondary },
-                          ]}
-                        >
-                          {filter.value === "all"
-                            ? "Show every inventory item"
-                            : `Show ${filter.label.toLowerCase()} items`}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.filterOptionRight}>
-                      <Text
-                        style={[
-                          styles.filterOptionCount,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        {count}
-                      </Text>
-
-                      {selected && <Check size={18} color={colors.primary} />}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Footer */}
-            <View style={styles.filterModalFooter}>
-              <Pressable
-                onPress={() => setDraftFilter("all")}
-                style={[
-                  styles.resetFilterButton,
-                  { borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.resetFilterText, { color: colors.text }]}>
-                  Reset
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  setActiveFilter(draftFilter);
-                  setShowFilterModal(false);
-                }}
-                style={[
-                  styles.doneFilterButton,
-                  { backgroundColor: colors.primary },
-                ]}
-              >
-                <Text style={styles.doneFilterText}>Done</Text>
-              </Pressable>
-            </View>
-          </Animated.View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
 
+const H_PAD = 18;
+
+const cardElevation = Platform.select({
+  ios: {
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  android: { elevation: 2 },
+  default: {},
+});
+
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
+    flexShrink: { flex: 1, minWidth: 0 },
     /* ---- Inventory Filter Popup ---- */
+    chipsWrap: {
+      marginTop: 4,
+      marginBottom: 10,
+      marginHorizontal: -19,
+      marginEnd: 1,
+    },
+    chips: { paddingHorizontal: H_PAD, gap: 8 },
+
+    chip: {
+      minHeight: 38,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+      paddingHorizontal: 14,
+      borderRadius: 19,
+      borderWidth: 1,
+    },
+
+    chipText: {
+      fontSize: 13,
+      fontWeight: "600",
+    },
+
+    chipCount: {
+      fontSize: 12,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
+      opacity: 0.85,
+    },
+    /* Status filter chips */
+
+    /* Status chips */
 
     filterModalOverlay: {
       flex: 1,
@@ -777,9 +674,9 @@ function createStyles(colors: ThemeColors) {
       alignItems: "center",
       justifyContent: "center",
     },
-    headerText: { flex: 1 },
     title: { fontSize: 24, fontWeight: "600" },
-    subtitle: { fontSize: 13, marginTop: 2 },
+    subtitle: { fontSize: 13, marginTop: 1 },
+
     headerIcon: {
       width: 44,
       height: 44,
@@ -799,23 +696,22 @@ function createStyles(colors: ThemeColors) {
       gap: 10,
       marginBottom: 12,
     },
-    searchInput: { flex: 1, fontSize: 14 },
-    filterScroll: { flexGrow: 0, flexShrink: 0, marginBottom: 18 },
-    filterContent: { gap: 8, paddingRight: 10, alignItems: "center" },
-    filterButton: {
-      height: 36,
-      paddingHorizontal: 15,
-      borderRadius: 18,
-      borderWidth: 1,
-      alignItems: "center",
-      justifyContent: "center",
+    searchInput: {
+      flex: 1,
+      fontSize: 15,
+      paddingVertical: Platform.OS === "android" ? 0 : 2,
     },
-    filterText: { fontSize: 12, lineHeight: 16, fontWeight: "600" },
-    activeFilterText: { color: colors.onPrimary },
 
     /* ---- Summary ---- */
     listContent: { paddingBottom: 30 },
-    statsCard: { borderRadius: 10, padding: 18, marginBottom: 20 },
+    statsCard: {
+      borderRadius: 16,
+      paddingHorizontal: 18,
+      paddingTop: 16,
+      paddingBottom: 14,
+      marginBottom: 14,
+      ...cardElevation,
+    },
     statsLabel: { color: colors.onHeader, fontSize: 13 },
     statsValue: {
       color: colors.onPrimary,

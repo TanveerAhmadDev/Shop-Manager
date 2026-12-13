@@ -17,6 +17,7 @@ import {
   inspectSaleReturn,
 } from "../controllers/sales-returns.controller.js";
 import { requireActiveSubscription } from "../middlewares/require-active-subscription.middleware.js";
+import { pool } from "../config/db.js";
 
 const router = Router();
 
@@ -40,6 +41,40 @@ router.get("/", getSales);
 // Record an additional payment
 router.post("/:saleId/payments", addSalePayment);
 router.get("/returns", getSaleReturns);
+
+router.get("/returns/dashboard-sync", async (req, res) => {
+  try {
+    const shopId = req.user?.shopId;
+
+    if (!shopId) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const result = await pool.query(
+      `SELECT id, return_total, status, updated_at
+       FROM sale_returns
+       WHERE shop_id = $1
+       ORDER BY updated_at ASC`,
+      [shopId],
+    );
+
+    res.json({
+      success: true,
+      data: result.rows,
+    });
+  } catch (error) {
+    console.error("Dashboard return sync error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to sync returns.",
+    });
+  }
+});
 
 router.get("/returns/:returnId", getSaleReturnById);
 

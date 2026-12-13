@@ -1,7 +1,9 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
+import { useMemo } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,10 +17,13 @@ import {
   Database,
   Info,
   LogOut,
+  Moon,
   Package,
   RefreshCw,
   ShoppingBag,
+  Smartphone,
   Store,
+  Sun,
   Tags,
   Terminal,
   Trash2,
@@ -31,6 +36,10 @@ import { clearSession } from "@/services/auth";
 import { useTheme, type ThemeMode } from "@/theme/ThemeContext";
 import { clearLocalDatabase } from "@/database/database";
 
+/* -------------------------------------------------------------------------- */
+/*  Types and data                                                             */
+/* -------------------------------------------------------------------------- */
+
 type Row = {
   title: string;
   description?: string;
@@ -41,6 +50,7 @@ type Row = {
 };
 
 type ThemeColors = ReturnType<typeof useTheme>["colors"];
+type Styles = ReturnType<typeof createStyles>;
 
 const managementItems: Row[] = [
   {
@@ -75,16 +85,32 @@ const managementItems: Row[] = [
   },
 ];
 
-const themeOptions: { label: string; value: ThemeMode }[] = [
-  { label: "Light", value: "light" },
-  { label: "Dark", value: "dark" },
-  { label: "System", value: "system" },
+const themeOptions: { label: string; value: ThemeMode; Icon: LucideIcon }[] = [
+  { label: "Light", value: "light", Icon: Sun },
+  { label: "Dark", value: "dark", Icon: Moon },
+  { label: "System", value: "system", Icon: Smartphone },
 ];
 
 const appVersion = Constants.expoConfig?.version ?? "1.0.0";
 
+const elevation = Platform.select({
+  ios: {
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  android: { elevation: 1 },
+  default: {},
+});
+
+/* -------------------------------------------------------------------------- */
+/*  Screen                                                                     */
+/* -------------------------------------------------------------------------- */
+
 export default function SettingsScreen() {
   const { mode, setMode, colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const handleLogout = () => {
     Alert.alert(
@@ -153,13 +179,13 @@ export default function SettingsScreen() {
 
   const applicationItems: Row[] = [
     {
-      title: "Shop Information",
+      title: "Shop information",
       description: "Name, phone and address",
       icon: Store,
       onPress: () => router.push("/shop-profile"),
     },
     {
-      title: "Data & Backup",
+      title: "Data & backup",
       description: "Manage your local shop data",
       icon: Database,
       comingSoon: true,
@@ -182,7 +208,7 @@ export default function SettingsScreen() {
   const developerItems: Row[] = __DEV__
     ? [
         {
-          title: "SQL Console",
+          title: "SQL console",
           description: "Run queries on the local database",
           icon: Terminal,
           onPress: () => router.push("/database-console"),
@@ -199,27 +225,42 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView
+      edges={["top"]}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
+        <Text
+          style={[styles.title, { color: colors.text }]}
+          accessibilityRole="header"
+        >
+          Settings
+        </Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          Manage your shop and application.
+          Manage your shop and the app
         </Text>
 
         <Section
-          title="SHOP MANAGEMENT"
+          title="Shop management"
           items={managementItems}
           colors={colors}
+          styles={styles}
         />
-        <Section title="APPLICATION" items={applicationItems} colors={colors} />
+        <Section
+          title="Application"
+          items={applicationItems}
+          colors={colors}
+          styles={styles}
+        />
 
         {/* Appearance */}
-        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-          APPEARANCE
+        <Text
+          style={[styles.sectionTitle, { color: colors.textSecondary }]}
+          accessibilityRole="header"
+        >
+          Appearance
         </Text>
 
         <View
@@ -229,10 +270,7 @@ export default function SettingsScreen() {
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.itemTitle, { color: colors.text }]}>
-            Theme Mode
-          </Text>
-
+          <Text style={[styles.itemTitle, { color: colors.text }]}>Theme</Text>
           <Text
             style={[
               styles.description,
@@ -243,35 +281,43 @@ export default function SettingsScreen() {
             Choose how Shop-Manage looks on your device.
           </Text>
 
-          <View style={styles.themeOptions}>
-            {themeOptions.map((option) => {
-              const selected = mode === option.value;
+          <View
+            style={[
+              styles.segment,
+              { backgroundColor: colors.inputBackground },
+            ]}
+            accessibilityRole="radiogroup"
+          >
+            {themeOptions.map(({ label, value, Icon }) => {
+              const selected = mode === value;
 
               return (
                 <Pressable
-                  key={option.value}
-                  onPress={() => setMode(option.value)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
+                  key={value}
+                  onPress={() => setMode(value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, checked: selected }}
+                  accessibilityLabel={`${label} theme`}
                   style={[
-                    styles.themeButton,
-                    {
-                      borderColor: selected ? colors.primary : colors.border,
-                      backgroundColor: selected
-                        ? colors.iconBackground
-                        : colors.background,
-                    },
+                    styles.segmentButton,
+                    selected && { backgroundColor: colors.primary },
                   ]}
                 >
+                  <Icon
+                    size={16}
+                    color={selected ? colors.onPrimary : colors.textSecondary}
+                  />
                   <Text
                     style={[
-                      styles.themeButtonText,
+                      styles.segmentText,
                       {
-                        color: selected ? colors.primary : colors.textSecondary,
+                        color: selected
+                          ? colors.onPrimary
+                          : colors.textSecondary,
                       },
                     ]}
                   >
-                    {option.label}
+                    {label}
                   </Text>
                 </Pressable>
               );
@@ -280,12 +326,18 @@ export default function SettingsScreen() {
         </View>
 
         {developerItems.length > 0 && (
-          <Section title="DEVELOPER" items={developerItems} colors={colors} />
+          <Section
+            title="Developer"
+            items={developerItems}
+            colors={colors}
+            styles={styles}
+          />
         )}
 
         <Section
-          title="ACCOUNT"
+          title="Account"
           colors={colors}
+          styles={styles}
           items={[
             {
               title: "Logout",
@@ -298,25 +350,34 @@ export default function SettingsScreen() {
         />
 
         <Text style={[styles.version, { color: colors.textSecondary }]}>
-          Shop-Manage · Version {appVersion}
+          Shop-Manage, version {appVersion}
         </Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Section                                                                    */
+/* -------------------------------------------------------------------------- */
+
 function Section({
   title,
   items,
   colors,
+  styles,
 }: {
   title: string;
   items: Row[];
   colors: ThemeColors;
+  styles: Styles;
 }) {
   return (
     <>
-      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+      <Text
+        style={[styles.sectionTitle, { color: colors.textSecondary }]}
+        accessibilityRole="header"
+      >
         {title}
       </Text>
 
@@ -337,19 +398,22 @@ function Section({
               onPress={item.onPress}
               accessibilityRole="button"
               accessibilityState={{ disabled }}
-              accessibilityLabel={
-                item.description
-                  ? `${item.title}. ${item.description}`
-                  : item.title
-              }
+              accessibilityLabel={[
+                item.title,
+                item.description,
+                item.comingSoon ? "Coming soon" : null,
+              ]
+                .filter(Boolean)
+                .join(". ")}
+              android_ripple={disabled ? undefined : { color: colors.border }}
               style={({ pressed }) => [
                 styles.item,
                 index !== items.length - 1 && {
-                  borderBottomWidth: 1,
+                  borderBottomWidth: StyleSheet.hairlineWidth * 2,
                   borderBottomColor: colors.border,
                 },
-                pressed && { opacity: 0.6 },
-                disabled && { opacity: 0.55 },
+                pressed && Platform.OS === "ios" && { opacity: 0.6 },
+                disabled && { opacity: 0.6 },
               ]}
             >
               <View
@@ -357,7 +421,7 @@ function Section({
                   styles.iconBox,
                   {
                     backgroundColor: item.danger
-                      ? colors.surfaceSecondary
+                      ? colors.dangerSoft
                       : colors.iconBackground,
                   },
                 ]}
@@ -398,7 +462,7 @@ function Section({
                   ]}
                 >
                   <Text style={[styles.soonText, { color: colors.primary }]}>
-                    Soon
+                    Coming soon
                   </Text>
                 </View>
               ) : (
@@ -412,94 +476,96 @@ function Section({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 18,
-  },
-  scrollContent: {
-    paddingBottom: 30,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "600",
-    marginTop: 12,
-  },
-  subtitle: {
-    fontSize: 14,
-    marginTop: 5,
-    marginBottom: 28,
-  },
-  sectionTitle: {
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.8,
-    marginBottom: 10,
-    marginTop: 8,
-  },
-  card: {
-    borderRadius: 10,
-    borderWidth: 1,
-    overflow: "hidden",
-    marginBottom: 24,
-  },
-  item: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    gap: 12,
-  },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  itemText: {
-    flex: 1,
-  },
-  itemTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  description: {
-    fontSize: 12,
-    marginTop: 4,
-  },
-  soonBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  soonText: {
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  appearanceCard: {
-    padding: 16,
-  },
-  themeDescription: {
-    marginBottom: 16,
-  },
-  themeOptions: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  themeButton: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: "center",
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  themeButtonText: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  version: {
-    textAlign: "center",
-    fontSize: 12,
-    marginTop: 4,
-  },
-});
+/* -------------------------------------------------------------------------- */
+/*  Styles                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: { flex: 1 },
+    scrollContent: {
+      paddingHorizontal: 18,
+      paddingBottom: 40,
+    },
+
+    title: {
+      fontSize: 30,
+      fontWeight: "700",
+      letterSpacing: -0.5,
+      marginTop: 12,
+    },
+    subtitle: {
+      fontSize: 14,
+      marginTop: 4,
+      marginBottom: 24,
+    },
+
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: "600",
+      marginBottom: 8,
+      marginLeft: 4,
+    },
+
+    card: {
+      borderRadius: 16,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      overflow: "hidden",
+      marginBottom: 24,
+      ...elevation,
+    },
+
+    item: {
+      minHeight: 64,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 12,
+    },
+    iconBox: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    itemText: { flex: 1, minWidth: 0 },
+    itemTitle: { fontSize: 15, fontWeight: "600" },
+    description: { fontSize: 12, marginTop: 3, lineHeight: 17 },
+
+    soonBadge: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 20,
+    },
+    soonText: { fontSize: 11, fontWeight: "600" },
+
+    /* Appearance */
+    appearanceCard: { padding: 16 },
+    themeDescription: { marginBottom: 14 },
+    segment: {
+      flexDirection: "row",
+      padding: 4,
+      borderRadius: 12,
+      gap: 4,
+    },
+    segmentButton: {
+      flex: 1,
+      minHeight: 40,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      borderRadius: 9,
+    },
+    segmentText: { fontSize: 13, fontWeight: "600" },
+
+    version: {
+      textAlign: "center",
+      fontSize: 12,
+      marginTop: 4,
+      color: colors.textSecondary,
+    },
+  });
+}

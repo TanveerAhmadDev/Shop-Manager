@@ -22,7 +22,7 @@ export default function BarcodeLabel({
         value={modelNumber}
         format="CODE128"
         height={38}
-        maxWidth={160}
+        maxWidth={140}
         singleBarWidth={2}
         lineColor="#000000"
         backgroundColor="#FFFFFF"
@@ -35,7 +35,7 @@ export default function BarcodeLabel({
 
 const styles = StyleSheet.create({
   label: {
-    width: 180,
+    width: 160,
     minHeight: 115,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,

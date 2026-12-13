@@ -3,6 +3,7 @@ import { db, getShop } from "@/database/database";
 // Sale information
 export type SaleDetails = {
   id: string;
+  cloud_id: string | null;
   sale_number: string;
   local_sale_number: string | null;
   sale_date: string;

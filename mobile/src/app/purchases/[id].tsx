@@ -28,7 +28,6 @@ import {
 } from "@/database/purchase-database";
 import { useTheme, type ThemeColors } from "@/theme/ThemeContext";
 
-
 function formatMoney(amount: number) {
   return `Rs. ${(amount / 100).toLocaleString("en-PK", {
     minimumFractionDigits: 0,
@@ -596,292 +595,293 @@ export default function PurchaseDetailsScreen() {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  centerContainer: {
-    flex: 1,
-    backgroundColor: colors.background,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingText: {
-    color: colors.textSecondary,
-    marginTop: 12,
-    fontSize: 13,
-  },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: "600",
-    color: colors.text,
-    marginTop: 12,
-  },
-  backAction: {
-    marginTop: 18,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 22,
-    paddingVertical: 11,
-    borderRadius: 8,
-  },
-  backActionText: {
-    color: colors.onPrimary,
-    fontWeight: "600",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  headerText: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
-  statusBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  receivedBadge: {
-    backgroundColor: colors.successSoft,
-  },
-  cancelledBadge: {
-    backgroundColor: colors.dangerSoft,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  receivedText: {
-    color: colors.success,
-  },
-  cancelledText: {
-    color: colors.danger,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 35,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 16,
-    marginBottom: 14,
-  },
-  cardHeading: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    marginBottom: 17,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.text,
-    marginBottom: 14,
-  },
-  infoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 15,
-  },
-  infoIcon: {
-    width: 35,
-    height: 35,
-    borderRadius: 8,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 11,
-  },
-  infoText: {
-    flex: 1,
-  },
-  infoLabel: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  infoValue: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.text,
-    marginTop: 3,
-  },
-  productSection: {
-    paddingVertical: 13,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  productName: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: colors.text,
-    marginBottom: 12,
-  },
-  productInfoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 9,
-  },
-  detailLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    flex: 1,
-  },
-  detailValue: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  landedCost: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.primary,
-  },
-  inventoryProductName: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.text,
-    marginTop: 5,
-    marginBottom: 8,
-  },
-  inventoryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 11,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  inventoryInfo: {
-    flex: 1,
-  },
-  modelNumber: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  inventoryCost: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 4,
-  },
-  inventoryBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 7,
-    marginLeft: 8,
-  },
-  inStockBadge: {
-    backgroundColor: colors.successSoft,
-  },
-  otherStatusBadge: {
-    backgroundColor: colors.surfaceSecondary,
-  },
-  inventoryStatus: {
-    fontSize: 10,
-    fontWeight: "600",
-    textTransform: "capitalize",
-  },
-  inStockText: {
-    color: colors.success,
-  },
-  otherStatusText: {
-    color: colors.text,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 13,
-  },
-  summaryLabel: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  summaryValue: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.surfaceSecondary,
-    marginVertical: 5,
-  },
-  totalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 9,
-  },
-  totalLabel: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.text,
-  },
-  totalValue: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: colors.primary,
-  },
-  notesText: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.text,
-  },
-  barcodeDescription: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: -8,
-    marginBottom: 14,
-  },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    centerContainer: {
+      flex: 1,
+      backgroundColor: colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    loadingText: {
+      color: colors.textSecondary,
+      marginTop: 12,
+      fontSize: 13,
+    },
+    emptyTitle: {
+      fontSize: 17,
+      fontWeight: "600",
+      color: colors.text,
+      marginTop: 12,
+    },
+    backAction: {
+      marginTop: 18,
+      backgroundColor: colors.primary,
+      paddingHorizontal: 22,
+      paddingVertical: 11,
+      borderRadius: 8,
+    },
+    backActionText: {
+      color: colors.onPrimary,
+      fontWeight: "600",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    backButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 8,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 12,
+    },
+    headerText: {
+      flex: 1,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    headerSubtitle: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: 3,
+    },
+    statusBadge: {
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+      borderRadius: 8,
+    },
+    receivedBadge: {
+      backgroundColor: colors.successSoft,
+    },
+    cancelledBadge: {
+      backgroundColor: colors.dangerSoft,
+    },
+    statusText: {
+      fontSize: 11,
+      fontWeight: "600",
+    },
+    receivedText: {
+      color: colors.success,
+    },
+    cancelledText: {
+      color: colors.danger,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 35,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      marginBottom: 14,
+    },
+    cardHeading: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 9,
+      marginBottom: 17,
+    },
+    cardTitle: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.text,
+      marginBottom: 14,
+    },
+    infoRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 15,
+    },
+    infoIcon: {
+      width: 35,
+      height: 35,
+      borderRadius: 8,
+      backgroundColor: colors.surfaceSecondary,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 11,
+    },
+    infoText: {
+      flex: 1,
+    },
+    infoLabel: {
+      fontSize: 11,
+      color: colors.textSecondary,
+    },
+    infoValue: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.text,
+      marginTop: 3,
+    },
+    productSection: {
+      paddingVertical: 13,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    productName: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: colors.text,
+      marginBottom: 12,
+    },
+    productInfoRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 9,
+    },
+    detailLabel: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      flex: 1,
+    },
+    detailValue: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    landedCost: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.primary,
+    },
+    inventoryProductName: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.text,
+      marginTop: 5,
+      marginBottom: 8,
+    },
+    inventoryRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 11,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    inventoryInfo: {
+      flex: 1,
+    },
+    modelNumber: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    inventoryCost: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      marginTop: 4,
+    },
+    inventoryBadge: {
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: 7,
+      marginLeft: 8,
+    },
+    inStockBadge: {
+      backgroundColor: colors.successSoft,
+    },
+    otherStatusBadge: {
+      backgroundColor: colors.surfaceSecondary,
+    },
+    inventoryStatus: {
+      fontSize: 10,
+      fontWeight: "600",
+      textTransform: "capitalize",
+    },
+    inStockText: {
+      color: colors.success,
+    },
+    otherStatusText: {
+      color: colors.text,
+    },
+    summaryRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 13,
+    },
+    summaryLabel: {
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
+    summaryValue: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: colors.surfaceSecondary,
+      marginVertical: 5,
+    },
+    totalRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 9,
+    },
+    totalLabel: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    totalValue: {
+      fontSize: 18,
+      fontWeight: "600",
+      color: colors.primary,
+    },
+    notesText: {
+      fontSize: 13,
+      lineHeight: 20,
+      color: colors.text,
+    },
+    barcodeDescription: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      marginTop: -8,
+      marginBottom: 14,
+    },
 
-  barcodeGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-start",
-    gap: 10,
-  },
-  printButton: {
-    backgroundColor: colors.primary,
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 9,
-    marginBottom: 15,
-  },
+    barcodeGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
 
-  printButtonText: {
-    color: colors.onPrimary,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-});
+      gap: 6,
+    },
+    printButton: {
+      backgroundColor: colors.primary,
+      borderRadius: 8,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 9,
+      marginBottom: 15,
+    },
+
+    printButtonText: {
+      color: colors.onPrimary,
+      fontSize: 13,
+      fontWeight: "600",
+    },
+  });

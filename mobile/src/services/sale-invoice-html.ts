@@ -49,6 +49,27 @@ export function buildSaleInvoiceHtml(
 ): string {
   const { sale, items, payments } = details;
 
+  // Completed return information.
+  const returnedSaleAmount = Number(sale.returned_sale_amount_paisa || 0);
+
+  const returnedDiscount = Number(sale.returned_discount_paisa || 0);
+
+  const hasCompletedReturn = returnedSaleAmount > 0;
+
+  const netReturnedValue = Math.max(0, returnedSaleAmount - returnedDiscount);
+
+  // Backend-aligned adjusted subtotal, excluding tax.
+  const adjustedSubtotal =
+    Number(sale.subtotal_paisa || 0) -
+    returnedSaleAmount -
+    Number(sale.discount_paisa || 0) +
+    returnedDiscount;
+
+  const returnStatus =
+    sale.return_status === "fully_returned"
+      ? "FULLY RETURNED"
+      : "PARTIALLY RETURNED";
+
   // Group identical products with the same selling price
   const groupedItems = new Map<string, typeof items>();
 
@@ -142,6 +163,61 @@ export function buildSaleInvoiceHtml(
         </div>
       `
       : "";
+
+  const returnSummaryHtml = hasCompletedReturn
+    ? `
+      <div class="divider"></div>
+
+      <h3 class="section-title">RETURN SUMMARY</h3>
+
+      <div class="return-summary">
+
+        <div class="return-header">
+          <strong>${returnStatus}</strong>
+          <span>
+            ${Number(sale.returned_item_count || 0)}
+            of
+            ${Number(sale.total_item_count || 0)}
+            items returned
+          </span>
+        </div>
+
+        <div class="summary-row">
+          <span class="summary-label">Returned Selling Amount</span>
+          <span class="summary-value">
+            ${formatAmount(returnedSaleAmount)}
+          </span>
+        </div>
+
+        <div class="summary-row">
+          <span class="summary-label">Returned Discount</span>
+          <span class="summary-value return-positive">
+            ${formatAmount(returnedDiscount)}
+          </span>
+        </div>
+
+        <div class="return-divider"></div>
+
+        <div class="summary-row">
+          <strong>Net Returned Value</strong>
+          <strong>${formatAmount(netReturnedValue)}</strong>
+        </div>
+
+        <div class="summary-row">
+          <span class="summary-label">Original Subtotal</span>
+          <span class="summary-value">
+            ${formatAmount(sale.subtotal_paisa)}
+          </span>
+        </div>
+
+        <div class="summary-row adjusted-subtotal">
+          <strong>Adjusted Subtotal (Before Tax)</strong>
+          <strong>${formatAmount(adjustedSubtotal)}</strong>
+        </div>
+
+      </div>
+    `
+    : "";
 
   return `
     <!DOCTYPE html>
@@ -384,6 +460,49 @@ th:nth-child(5) {
               max-width: none;
             }
           }
+
+                    /* Return Summary */
+          .return-summary {
+            background: #FFF7ED;
+            border: 1px solid #FED7AA;
+            border-radius: 6px;
+            padding: 14px;
+            margin-top: 12px;
+          }
+
+          .return-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+            color: #9A3412;
+            font-size: 11px;
+          }
+
+          .return-header span {
+            color: #737373;
+            font-size: 10px;
+          }
+
+          .return-divider {
+            height: 1px;
+            background: #FED7AA;
+            margin: 8px 0;
+          }
+
+          .return-positive {
+            color: #15803D;
+          }
+
+          .adjusted-subtotal {
+            margin-top: 5px;
+            padding: 10px;
+            background: #FFFFFF;
+            border-radius: 4px;
+            color: #15803D;
+          }
         </style>
       </head>
 
@@ -424,6 +543,9 @@ th:nth-child(5) {
           </div>
 
           ${offlineReference}
+
+
+          
 
           <div class="info-row">
             <span>Date</span>
@@ -510,6 +632,10 @@ th:nth-child(5) {
               </span>
             </div>
           </div>
+
+
+          ${returnSummaryHtml}
+
 
           ${
             payments.length > 0

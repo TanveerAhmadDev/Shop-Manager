@@ -1,3 +1,12 @@
+import { router } from "expo-router";
+import {
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  WifiOff,
+} from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -11,11 +20,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import { AlertCircle, Eye, EyeOff } from "lucide-react-native";
 
-import { getMyShop, login } from "@/services/auth";
 import { saveAuthenticatedShop } from "@/database/database";
+import { getMyShop, login } from "@/services/auth";
 import { downloadShopData } from "@/services/download-shop-data";
 import { refreshSubscriptionCache } from "@/services/subscription";
 import { useTheme, type ThemeColors } from "@/theme/ThemeContext";
@@ -34,6 +41,7 @@ export default function LoginScreen() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [focused, setFocused] = useState<"email" | "password" | null>(null);
 
   const passwordRef = useRef<React.ElementRef<typeof TextInput>>(null);
 
@@ -120,12 +128,16 @@ export default function LoginScreen() {
     }
   }
 
-  const inputStyle = (hasError: boolean) => [
-    styles.input,
+  const inputWrapStyle = (field: "email" | "password", hasError: boolean) => [
+    styles.inputWrap,
     {
       backgroundColor: colors.inputBackground,
-      borderColor: hasError ? colors.danger : colors.border,
-      color: colors.text,
+      borderColor: hasError
+        ? colors.danger
+        : focused === field
+          ? colors.primary
+          : colors.border,
+      borderWidth: focused === field || hasError ? 1.5 : 1,
     },
   ];
 
@@ -135,7 +147,7 @@ export default function LoginScreen() {
     >
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -143,18 +155,24 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.content}>
-            <View style={[styles.logo, { backgroundColor: colors.primary }]}>
-              <Text style={styles.logoText}>SM</Text>
+            {/* Brand */}
+            <View style={styles.brand}>
+              <View style={[styles.logo, { backgroundColor: colors.primary }]}>
+                <Text style={styles.logoText}>SM</Text>
+              </View>
+
+              <Text
+                style={[styles.title, { color: colors.text }]}
+                accessibilityRole="header"
+              >
+                Welcome back
+              </Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                Log in to manage your furniture shop.
+              </Text>
             </View>
 
-            <Text style={[styles.title, { color: colors.text }]}>
-              Welcome back
-            </Text>
-
-            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Log in to manage your furniture shop.
-            </Text>
-
+            {/* Form */}
             <View
               style={[
                 styles.form,
@@ -162,52 +180,54 @@ export default function LoginScreen() {
               ]}
             >
               {error ? (
-                <View style={styles.errorBox}>
+                <View style={styles.errorBox} accessibilityRole="alert">
                   <AlertCircle size={18} color={colors.danger} />
                   <Text style={styles.errorText}>{error}</Text>
                 </View>
               ) : null}
 
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Email address
-              </Text>
-
-              <TextInput
-                style={inputStyle(!!fieldErrors.email)}
-                placeholder="name@example.com"
-                placeholderTextColor={colors.textSecondary}
-                value={email}
-                onChangeText={(value) => {
-                  setEmail(value);
-                  setError("");
-                  setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                }}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                textContentType="emailAddress"
-                returnKeyType="next"
-                onSubmitEditing={() => passwordRef.current?.focus()}
-                editable={!loading}
-              />
+              <Text style={[styles.label, { color: colors.text }]}>Email</Text>
+              <View style={inputWrapStyle("email", !!fieldErrors.email)}>
+                <Mail size={18} color={colors.textSecondary} />
+                <TextInput
+                  style={[styles.input, { color: colors.text }]}
+                  placeholder="name@example.com"
+                  placeholderTextColor={colors.textTertiary}
+                  value={email}
+                  onChangeText={(value) => {
+                    setEmail(value);
+                    setError("");
+                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                  }}
+                  onFocus={() => setFocused("email")}
+                  onBlur={() => setFocused(null)}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
+                  editable={!loading}
+                  accessibilityLabel="Email address"
+                />
+              </View>
               {fieldErrors.email ? (
-                <Text style={styles.fieldError}>{fieldErrors.email}</Text>
+                <Text style={styles.fieldError} accessibilityRole="alert">
+                  {fieldErrors.email}
+                </Text>
               ) : null}
 
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
+              <Text style={[styles.label, { color: colors.text }]}>
                 Password
               </Text>
-
-              <View style={styles.passwordWrapper}>
+              <View style={inputWrapStyle("password", !!fieldErrors.password)}>
+                <Lock size={18} color={colors.textSecondary} />
                 <TextInput
                   ref={passwordRef}
-                  style={[
-                    inputStyle(!!fieldErrors.password),
-                    styles.passwordInput,
-                  ]}
+                  style={[styles.input, { color: colors.text }]}
                   placeholder="Enter your password"
-                  placeholderTextColor={colors.textSecondary}
+                  placeholderTextColor={colors.textTertiary}
                   value={password}
                   onChangeText={(value) => {
                     setPassword(value);
@@ -217,6 +237,8 @@ export default function LoginScreen() {
                       password: undefined,
                     }));
                   }}
+                  onFocus={() => setFocused("password")}
+                  onBlur={() => setFocused(null)}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -225,12 +247,12 @@ export default function LoginScreen() {
                   returnKeyType="done"
                   onSubmitEditing={handleLogin}
                   editable={!loading}
+                  accessibilityLabel="Password"
                 />
 
                 <Pressable
-                  style={styles.eyeButton}
                   onPress={() => setShowPassword((value) => !value)}
-                  hitSlop={8}
+                  hitSlop={12}
                   accessibilityRole="button"
                   accessibilityLabel={
                     showPassword ? "Hide password" : "Show password"
@@ -244,7 +266,9 @@ export default function LoginScreen() {
                 </Pressable>
               </View>
               {fieldErrors.password ? (
-                <Text style={styles.fieldError}>{fieldErrors.password}</Text>
+                <Text style={styles.fieldError} accessibilityRole="alert">
+                  {fieldErrors.password}
+                </Text>
               ) : null}
 
               <Pressable
@@ -262,26 +286,32 @@ export default function LoginScreen() {
                 {loading ? (
                   <View style={styles.buttonLoading}>
                     <ActivityIndicator color={colors.onPrimary} />
-                    <Text style={styles.buttonText}>
+                    <Text style={styles.buttonText} numberOfLines={1}>
                       {status || "Please wait..."}
                     </Text>
                   </View>
                 ) : (
-                  <Text style={styles.buttonText}>Login</Text>
+                  <Text style={styles.buttonText}>Log in</Text>
                 )}
               </Pressable>
 
               {loading ? (
-                <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                  Please keep the app open. This can take a moment on a slow
+                <Text
+                  style={[styles.hint, { color: colors.textSecondary }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  Keep the app open. This can take a moment on a slow
                   connection.
                 </Text>
               ) : null}
             </View>
 
-            <Text style={[styles.footer, { color: colors.textSecondary }]}>
-              Your shop data is stored locally for offline access.
-            </Text>
+            <View style={styles.footerRow}>
+              <WifiOff size={14} color={colors.textSecondary} />
+              <Text style={[styles.footer, { color: colors.textSecondary }]}>
+                Your shop data is saved on this phone, so it works offline.
+              </Text>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -291,67 +321,105 @@ export default function LoginScreen() {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-  container: { flex: 1 },
-  flex: { flex: 1 },
-  scrollContent: { flexGrow: 1 },
-  content: { flexGrow: 1, justifyContent: "center", padding: 24 },
+    container: { flex: 1 },
+    flex: { flex: 1 },
+    scrollContent: { flexGrow: 1 },
+    content: {
+      flexGrow: 1,
+      justifyContent: "center",
+      paddingHorizontal: 22,
+      paddingVertical: 24,
+      width: "100%",
+      maxWidth: 480,
+      alignSelf: "center",
+    },
 
-  logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-    marginBottom: 22,
-  },
-  logoText: { color: colors.onPrimary, fontSize: 23, fontWeight: "700" },
-  title: { fontSize: 24, fontWeight: "700", textAlign: "center" },
-  subtitle: {
-    fontSize: 14,
-    textAlign: "center",
-    marginTop: 8,
-    marginBottom: 28,
-  },
+    brand: { alignItems: "center", marginBottom: 28 },
+    logo: {
+      width: 68,
+      height: 68,
+      borderRadius: 20,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 20,
+      ...Platform.select({
+        ios: {
+          shadowColor: colors.primary,
+          shadowOpacity: 0.3,
+          shadowRadius: 14,
+          shadowOffset: { width: 0, height: 6 },
+        },
+        android: { elevation: 4 },
+        default: {},
+      }),
+    },
+    logoText: {
+      color: colors.onPrimary,
+      fontSize: 24,
+      fontWeight: "700",
+      letterSpacing: 0.5,
+    },
+    title: { fontSize: 28, fontWeight: "700", letterSpacing: -0.5 },
+    subtitle: { fontSize: 15, marginTop: 6, textAlign: "center" },
 
-  form: { padding: 20, borderRadius: 10, borderWidth: 1 },
+    form: {
+      padding: 20,
+      borderRadius: 18,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+    },
 
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    backgroundColor: colors.dangerSoft,
-    borderRadius: 8,
-    padding: 12,
-  },
-  errorText: { flex: 1, color: colors.danger, fontSize: 13, lineHeight: 19 },
+    errorBox: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+      backgroundColor: colors.dangerSoft,
+      borderRadius: 12,
+      padding: 12,
+      marginBottom: 4,
+    },
+    errorText: { flex: 1, color: colors.danger, fontSize: 13, lineHeight: 19 },
 
-  label: { fontSize: 13, fontWeight: "600", marginBottom: 8, marginTop: 14 },
-  input: {
-    height: 48,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 13,
-    fontSize: 14,
-  },
-  fieldError: { color: colors.danger, fontSize: 12, marginTop: 6 },
+    label: { fontSize: 13, fontWeight: "600", marginBottom: 8, marginTop: 14 },
+    inputWrap: {
+      minHeight: 50,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+    },
+    input: {
+      flex: 1,
+      fontSize: 15,
+      paddingVertical: Platform.OS === "ios" ? 14 : 10,
+    },
+    fieldError: { color: colors.danger, fontSize: 12, marginTop: 6 },
 
-  passwordWrapper: { justifyContent: "center" },
-  passwordInput: { paddingRight: 46 },
-  eyeButton: { position: "absolute", right: 13 },
+    button: {
+      minHeight: 52,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 16,
+      marginTop: 24,
+    },
+    buttonPressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+    buttonDisabled: { opacity: 0.8 },
+    buttonLoading: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    buttonText: { color: colors.onPrimary, fontSize: 15, fontWeight: "700" },
+    hint: { fontSize: 12, textAlign: "center", marginTop: 12, lineHeight: 18 },
 
-  button: {
-    height: 50,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 24,
-  },
-  buttonPressed: { opacity: 0.8 },
-  buttonDisabled: { opacity: 0.75 },
-  buttonLoading: { flexDirection: "row", alignItems: "center", gap: 10 },
-  buttonText: { color: colors.onPrimary, fontSize: 15, fontWeight: "700" },
-  hint: { fontSize: 12, textAlign: "center", marginTop: 12, lineHeight: 18 },
-
-  footer: { textAlign: "center", fontSize: 12, marginTop: 22 },
-});
+    footerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+      marginTop: 22,
+      paddingHorizontal: 10,
+    },
+    footer: { fontSize: 12, textAlign: "center", flexShrink: 1 },
+  });

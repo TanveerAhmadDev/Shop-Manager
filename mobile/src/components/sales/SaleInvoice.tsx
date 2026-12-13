@@ -104,6 +104,27 @@ export default function SaleInvoice({ details, shop }: SaleInvoiceProps) {
   const paid = Number(sale.paid_amount_paisa || 0);
   const remaining = Number(sale.remaining_balance_paisa || 0);
 
+  // Completed return information.
+  const returnedSaleAmount = Number(sale.returned_sale_amount_paisa || 0);
+  const returnedDiscount = Number(sale.returned_discount_paisa || 0);
+
+  const hasCompletedReturn = returnedSaleAmount > 0;
+
+  const netReturnedValue = Math.max(0, returnedSaleAmount - returnedDiscount);
+
+  // Same adjusted subtotal calculation used by the backend.
+  // Tax is intentionally excluded because returned tax is not separately stored.
+  const adjustedSubtotal =
+    Number(sale.subtotal_paisa || 0) -
+    returnedSaleAmount -
+    discount +
+    returnedDiscount;
+
+  const returnStatus =
+    sale.return_status === "fully_returned"
+      ? "FULLY RETURNED"
+      : "PARTIALLY RETURNED";
+
   const status =
     remaining <= 0
       ? { label: "PAID", background: "#F0FDF4", color: GREEN }
@@ -248,8 +269,60 @@ export default function SaleInvoice({ details, shop }: SaleInvoiceProps) {
           color={remaining > 0 ? RED : GREEN}
         />
       </View>
+      {/* Return Summary */}
+      {hasCompletedReturn ? (
+        <>
+          <View style={styles.divider} />
+
+          <View style={styles.returnSummaryBox}>
+            <View style={styles.returnHeader}>
+              <Text style={styles.returnTitle}>RETURN SUMMARY</Text>
+
+              <Text style={styles.returnBadge}>{returnStatus}</Text>
+            </View>
+
+            <Text style={styles.returnItemCount}>
+              {sale.returned_item_count} of {sale.total_item_count} items
+              returned
+            </Text>
+
+            <SummaryRow
+              label="Returned Selling Amount"
+              value={formatAmount(returnedSaleAmount)}
+            />
+
+            <SummaryRow
+              label="Returned Discount"
+              value={formatAmount(returnedDiscount)}
+              color={GREEN}
+            />
+
+            <View style={styles.thinDivider} />
+
+            <SummaryRow
+              label="Net Returned Value"
+              value={formatAmount(netReturnedValue)}
+              bold
+            />
+
+            <SummaryRow
+              label="Original Subtotal"
+              value={formatAmount(sale.subtotal_paisa)}
+            />
+
+            <SummaryRow
+              label="Adjusted Subtotal (Before Tax)"
+              value={formatAmount(adjustedSubtotal)}
+              bold
+              large
+              color={GREEN}
+            />
+          </View>
+        </>
+      ) : null}
 
       {/* Payments */}
+
       {payments.length > 0 ? (
         <>
           <View style={styles.divider} />
@@ -336,6 +409,43 @@ function SummaryRow({
 }
 
 const styles = StyleSheet.create({
+  /* Return Summary */
+  returnSummaryBox: {
+    backgroundColor: "#FFF7ED",
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+    borderRadius: 8,
+    padding: 14,
+    marginTop: 14,
+  },
+  returnHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 6,
+  },
+  returnTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: PRIMARY,
+    letterSpacing: 0.5,
+  },
+  returnBadge: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: "#9A3412",
+    backgroundColor: "#FFEDD5",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  returnItemCount: {
+    fontSize: 10,
+    color: "#737373",
+    marginBottom: 10,
+  },
   invoice: {
     backgroundColor: "#FFFFFF",
     padding: 20,

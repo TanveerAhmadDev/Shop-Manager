@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
 import NetInfo from "@react-native-community/netinfo";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,16 +18,17 @@ import {
   ArrowDownToLine,
   Boxes,
   CheckCircle2,
+  ChevronRight,
   Package,
   ReceiptText,
   RefreshCw,
+  RotateCcw,
   Tag,
   Users,
   Wallet,
   X,
 } from "lucide-react-native";
 
-import NetworkStatus from "@/components/network-status";
 import { db, getShop } from "@/database/database";
 import { useTheme } from "@/theme/ThemeContext";
 
@@ -53,9 +55,15 @@ import {
   notifySyncStarted,
   notifySyncCompleted,
 } from "@/services/daily-sync-notification";
+import { syncSaleReturns } from "@/services/sales-returns-sync";
+
+/* -------------------------------------------------------------------------- */
+/*  Static data                                                                */
+/* -------------------------------------------------------------------------- */
+
 const actions = [
   {
-    title: "Add Purchase",
+    title: "Add purchase",
     subtitle: "Record new stock",
     Icon: ArrowDownToLine,
     href: "/purchases/new",
@@ -83,6 +91,12 @@ const actions = [
     subtitle: "Organize products",
     Icon: Tag,
     href: "/categories",
+  },
+  {
+    title: "Returns",
+    subtitle: "Handle returned sales",
+    Icon: RotateCcw,
+    href: "/sales/returns",
   },
 ] as const;
 
@@ -113,9 +127,25 @@ function formatTime(date: Date): string {
   });
 }
 
+/** Soft shadow on iOS, elevation on Android. */
+const elevation = Platform.select({
+  ios: {
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  android: { elevation: 2 },
+  default: {},
+});
+
+/* -------------------------------------------------------------------------- */
+/*  Screen                                                                     */
+/* -------------------------------------------------------------------------- */
+
 export default function HomeScreen() {
   const { colors } = useTheme();
-  const styles = createStyles(colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [shopLoaded, setShopLoaded] = useState(false);
   const [shop, setShop] = useState<ReturnType<typeof getShop>>(null);
@@ -130,8 +160,14 @@ export default function HomeScreen() {
   // Read everything from the local database
   const loadLocalData = useCallback(() => {
     try {
-      setShop(getShop());
-      setStats(getDashboardStats());
+      const localShop = getShop();
+      const dashboardStats = getDashboardStats();
+
+      setShop(localShop);
+      setStats(dashboardStats);
+
+      console.log("shop:", localShop);
+      console.log("shop stats:", dashboardStats);
     } catch (error) {
       console.error("Could not load dashboard:", error);
     } finally {
@@ -159,19 +195,9 @@ export default function HomeScreen() {
 
     try {
       // Check whether there is anything waiting to synchronize.
-      const pendingQueue = db.getFirstSync<{ count: number }>(
+      db.getFirstSync<{ count: number }>(
         "SELECT COUNT(*) AS count FROM sync_queue;",
       );
-
-      if (!pendingQueue || pendingQueue.count === 0) {
-        setBanner({
-          type: "success",
-          title: "Already synced",
-          message: "Your data is already synced. Nothing to upload.",
-        });
-
-        return;
-      }
 
       setSyncing(true);
       setBanner(null);
@@ -206,6 +232,8 @@ export default function HomeScreen() {
 
       // Upload additional payments after their sales exist in the cloud.
       const paymentResult = await syncPayments();
+
+      await syncSaleReturns();
 
       // Download updated sales and balances.
       await downloadSales();
@@ -318,37 +346,20 @@ export default function HomeScreen() {
     month: "short",
   });
 
+  const statusText = syncing
+    ? "Syncing your data"
+    : !isOnline
+      ? "Offline. Saved on this device"
+      : lastSynced
+        ? `Synced at ${formatTime(lastSynced)}`
+        : "Online. Ready to sync";
+
+  const statusDot = syncing ? "#93C5FD" : !isOnline ? "#FBBF24" : "#4ADE80";
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Top bar: the safe area is painted navy so it blends with the header */}
-      <SafeAreaView edges={["top"]} style={styles.topBarSafe}>
-        <View style={[styles.topBar, { justifyContent: "space-between" }]}>
-          <View style={[styles.brandIcon, { backgroundColor: colors.primary }]}>
-            <Package size={20} color={colors.onPrimary} />
-          </View>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <NetworkStatus />
-
-            <Pressable
-              onPress={handleSync}
-              disabled={syncing}
-              accessibilityRole="button"
-              accessibilityLabel="Sync data"
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.syncButton,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              {syncing ? (
-                <ActivityIndicator size="small" color={colors.onPrimary} />
-              ) : (
-                <RefreshCw size={18} color={colors.onPrimary} />
-              )}
-            </Pressable>
-          </View>
-        </View>
-      </SafeAreaView>
+      {/* Safe area shares the hero colour so the status bar blends in */}
+      <SafeAreaView edges={["top"]} style={styles.topSafe} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -357,50 +368,74 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={syncing}
             onRefresh={handleSync}
-            tintColor={colors.primary}
+            tintColor={colors.onPrimary}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >
-        {/* Hero: greeting + today's sales */}
+        {/* Hero */}
         <View style={styles.hero}>
-          <Text style={styles.heroGreeting}>
-            {shop.shop_name.trim().toUpperCase()}
-          </Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heroDate}>{today}</Text>
+          <View style={styles.heroTop}>
+            <View style={styles.flexShrink}>
+              <Text style={styles.heroDate}>
+                {greeting()} • {today}
+              </Text>
+              <Text
+                style={styles.heroShop}
+                numberOfLines={1}
+                accessibilityRole="header"
+              >
+                {shop.shop_name.trim()}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={handleSync}
+              disabled={syncing}
+              accessibilityRole="button"
+              accessibilityLabel={syncing ? "Syncing" : "Sync data now"}
+              accessibilityState={{ busy: syncing, disabled: syncing }}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.syncButton,
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              {syncing ? (
+                <ActivityIndicator size="small" color={colors.onPrimary} />
+              ) : (
+                <RefreshCw size={19} color={colors.onPrimary} />
+              )}
+            </Pressable>
           </View>
 
           <View style={styles.heroSales}>
-            {/* <View style={styles.heroSalesIcon}>
-              <Wallet size={20} color={colors.onPrimary} />
-            </View> */}
-            <View style={{ flex: 1 }}>
-              <Text style={styles.heroSalesLabel}>Today's sales</Text>
-              <Text
-                style={styles.heroSalesValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                Rs. {formatRupees(stats.todaySalesPaisa)}
+            <Text style={styles.heroSalesLabel}>Today's sales</Text>
+            <Text
+              style={styles.heroSalesValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              accessibilityLabel={`Today's sales, Rs. ${formatRupees(stats.todaySalesPaisa)}`}
+            >
+              Rs. {formatRupees(stats.todaySalesPaisa)}
+            </Text>
+
+            <View style={styles.statusRow} accessibilityLiveRegion="polite">
+              <View
+                style={[styles.statusDot, { backgroundColor: statusDot }]}
+              />
+              <Text style={styles.statusText} numberOfLines={1}>
+                {statusText}
               </Text>
             </View>
           </View>
-
-          <Text style={styles.heroSynced}>
-            {syncing
-              ? "Syncing your data..."
-              : !isOnline
-                ? "Offline • Your data is saved on this device"
-                : lastSynced
-                  ? `Last synced at ${formatTime(lastSynced)}`
-                  : "Connected • Your data is ready to sync"}
-          </Text>
         </View>
 
-        {/* Sync result */}
+        {/* Sync banner */}
         {banner && (
           <View
+            accessibilityRole="alert"
             style={[
               styles.banner,
               banner.type === "success"
@@ -414,7 +449,7 @@ export default function HomeScreen() {
               <AlertCircle size={20} color={colors.danger} />
             )}
 
-            <View style={{ flex: 1 }}>
+            <View style={styles.flexShrink}>
               <Text
                 style={[
                   styles.bannerTitle,
@@ -435,7 +470,8 @@ export default function HomeScreen() {
 
             <Pressable
               onPress={() => setBanner(null)}
-              hitSlop={10}
+              hitSlop={12}
+              accessibilityRole="button"
               accessibilityLabel="Dismiss message"
             >
               <X size={18} color={colors.textSecondary} />
@@ -470,7 +506,10 @@ export default function HomeScreen() {
 
         {/* Quick actions */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          <Text
+            style={[styles.sectionTitle, { color: colors.text }]}
+            accessibilityRole="header"
+          >
             Quick actions
           </Text>
 
@@ -481,28 +520,37 @@ export default function HomeScreen() {
                 onPress={() => router.push(href as any)}
                 accessibilityRole="button"
                 accessibilityLabel={`${title}. ${subtitle}`}
+                android_ripple={{ color: colors.border }}
                 style={({ pressed }) => [
                   styles.tile,
                   {
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
                   },
-                  pressed && styles.pressed,
+                  pressed && Platform.OS === "ios" && styles.pressed,
                 ]}
               >
-                <View
-                  style={[
-                    styles.tileIcon,
-                    { backgroundColor: colors.primarySoft },
-                  ]}
-                >
-                  <Icon size={22} color={colors.primary} strokeWidth={1.9} />
+                <View style={styles.tileTop}>
+                  <View
+                    style={[
+                      styles.tileIcon,
+                      { backgroundColor: colors.primarySoft },
+                    ]}
+                  >
+                    <Icon size={22} color={colors.primary} strokeWidth={1.9} />
+                  </View>
+                  <ChevronRight size={18} color={colors.textSecondary} />
                 </View>
-                <Text style={[styles.tileTitle, { color: colors.text }]}>
+
+                <Text
+                  style={[styles.tileTitle, { color: colors.text }]}
+                  numberOfLines={1}
+                >
                   {title}
                 </Text>
                 <Text
                   style={[styles.tileSubtitle, { color: colors.textSecondary }]}
+                  numberOfLines={2}
                 >
                   {subtitle}
                 </Text>
@@ -517,7 +565,7 @@ export default function HomeScreen() {
             style={[styles.footerLine, { backgroundColor: colors.primary }]}
           />
           <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-            SHOP-MANAGE
+            Shop-Manage
           </Text>
           <Text style={[styles.footerSubtext, { color: colors.textSecondary }]}>
             Simple tools. Better business.
@@ -527,6 +575,10 @@ export default function HomeScreen() {
     </View>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Metric card                                                                */
+/* -------------------------------------------------------------------------- */
 
 type ThemeColors = ReturnType<typeof useTheme>["colors"];
 
@@ -547,6 +599,8 @@ function Metric({
 }) {
   return (
     <View
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
       style={[
         styles.metric,
         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -574,9 +628,17 @@ function Metric({
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Styles                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const H_PAD = 20;
+
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     container: { flex: 1 },
+    flexShrink: { flex: 1, minWidth: 0 },
+    pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
 
     centered: {
       flex: 1,
@@ -586,91 +648,74 @@ const createStyles = (colors: ThemeColors) =>
     },
     loadingText: { fontSize: 14 },
 
-    /* ---- Top bar ---- */
-    topBarSafe: { backgroundColor: colors.headerBackground },
-    topBar: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingHorizontal: 20,
-      paddingTop: 8,
-      paddingBottom: 12,
-    },
-    brandIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 8,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    brandName: {
-      color: colors.onHeader,
-      fontSize: 14,
-      fontWeight: "700",
-      letterSpacing: 1,
-    },
-    syncButton: {
-      width: 38,
-      height: 38,
-      borderRadius: 8,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.14)",
-    },
+    topSafe: { backgroundColor: colors.primary },
+    scrollContent: { paddingBottom: 40 },
 
-    scrollContent: { paddingBottom: 36 },
-
-    /* ---- Hero ---- */
+    /* Hero */
     hero: {
       backgroundColor: colors.primary,
-      paddingHorizontal: 20,
-      paddingTop: 6,
-      paddingBottom: 28,
-      borderBottomLeftRadius: 24,
-      borderBottomRightRadius: 24,
+      paddingHorizontal: H_PAD,
+      paddingTop: 10,
+      paddingBottom: 22,
+      borderBottomLeftRadius: 28,
+      borderBottomRightRadius: 28,
     },
-    heroGreeting: {
-      color: colors.onHeader,
-      fontSize: 24,
-      fontWeight: "700",
-      letterSpacing: -0.3,
-    },
-    heroDate: { color: colors.onHeaderMuted, fontSize: 13, marginTop: 3 },
-    heroSales: {
+    heroTop: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 14,
-      marginTop: 20,
-      padding: 18,
-      borderRadius: 20,
-      backgroundColor: colors.headerBackground,
+      justifyContent: "space-between",
+      gap: 12,
     },
-    heroSalesIcon: {
+    heroDate: { color: colors.onHeader, fontSize: 13, opacity: 0.85 },
+    heroShop: {
+      color: colors.onPrimary,
+      fontSize: 24,
+      fontWeight: "700",
+      letterSpacing: -0.4,
+      marginTop: 3,
+    },
+    syncButton: {
       width: 44,
       height: 44,
-      borderRadius: 10,
+      borderRadius: 12,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: "rgba(255,255,255,0.22)",
+      backgroundColor: "rgba(255,255,255,0.16)",
     },
-    heroSalesLabel: { color: "rgba(255,255,255,0.88)", fontSize: 13 },
+    heroSales: {
+      marginTop: 18,
+      paddingHorizontal: 18,
+      paddingVertical: 16,
+      borderRadius: 18,
+      backgroundColor: "rgba(255,255,255,0.14)",
+    },
+    heroSalesLabel: { color: colors.onHeader, fontSize: 13, opacity: 0.9 },
     heroSalesValue: {
       color: colors.onPrimary,
-      fontSize: 30,
+      fontSize: 34,
       fontWeight: "700",
-      marginTop: 2,
+      letterSpacing: -0.6,
+      marginTop: 4,
+      fontVariant: ["tabular-nums"],
     },
-    heroSynced: { color: colors.onHeaderMuted, fontSize: 12, marginTop: 14 },
+    statusRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+      marginTop: 12,
+    },
+    statusDot: { width: 8, height: 8, borderRadius: 4 },
+    statusText: { color: colors.onHeader, fontSize: 12, opacity: 0.9, flex: 1 },
 
-    /* ---- Banner ---- */
+    /* Banner */
     banner: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 10,
-      marginHorizontal: 20,
+      marginHorizontal: H_PAD,
       marginTop: 16,
       padding: 14,
-      borderRadius: 10,
+      borderRadius: 12,
     },
     bannerSuccess: { backgroundColor: colors.successSoft },
     bannerError: { backgroundColor: colors.dangerSoft },
@@ -682,62 +727,75 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: 3,
     },
 
-    /* ---- Metrics ---- */
+    /* Metrics */
     metricsRow: {
       flexDirection: "row",
-      gap: 10,
-      paddingHorizontal: 20,
+      gap: 12,
+      paddingHorizontal: H_PAD,
       marginTop: 18,
     },
     metric: {
       flex: 1,
-      alignItems: "center",
-      paddingVertical: 16,
-      paddingHorizontal: 6,
-      borderRadius: 10,
-      borderWidth: 1,
+      minWidth: 0,
+      padding: 14,
+      borderRadius: 14,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      ...elevation,
     },
     metricIcon: {
       width: 36,
       height: 36,
-      borderRadius: 8,
+      borderRadius: 10,
       alignItems: "center",
       justifyContent: "center",
-      marginBottom: 10,
+      marginBottom: 12,
     },
-    metricValue: { fontSize: 16, fontWeight: "700", maxWidth: "100%" },
-    metricLabel: { fontSize: 11, marginTop: 4, textAlign: "center" },
+    metricValue: {
+      fontSize: 19,
+      fontWeight: "700",
+      letterSpacing: -0.3,
+      fontVariant: ["tabular-nums"],
+    },
+    metricLabel: { fontSize: 12, marginTop: 3 },
 
-    /* ---- Quick actions ---- */
-    section: { paddingHorizontal: 20, marginTop: 28 },
-    sectionTitle: { fontSize: 18, fontWeight: "700", marginBottom: 14 },
-    grid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      justifyContent: "space-between",
-      rowGap: 12,
+    /* Quick actions */
+    section: { paddingHorizontal: H_PAD, marginTop: 28 },
+    sectionTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      letterSpacing: -0.2,
+      marginBottom: 14,
     },
+    grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
     tile: {
-      width: "48%",
-      padding: 16,
-      borderRadius: 18,
-      borderWidth: 1,
+      flexBasis: "45%",
+      flexGrow: 1,
+      minHeight: 124,
+      padding: 14,
+      borderRadius: 16,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      overflow: Platform.OS === "android" ? "hidden" : "visible",
+      ...elevation,
+    },
+    tileTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 14,
     },
     tileIcon: {
       width: 44,
       height: 44,
-      borderRadius: 10,
+      borderRadius: 12,
       alignItems: "center",
       justifyContent: "center",
-      marginBottom: 14,
     },
     tileTitle: { fontSize: 15, fontWeight: "600" },
-    tileSubtitle: { fontSize: 12, marginTop: 4 },
-    pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
+    tileSubtitle: { fontSize: 12, marginTop: 3, lineHeight: 17 },
 
-    /* ---- Footer ---- */
-    footer: { alignItems: "center", marginTop: 34 },
+    /* Footer */
+    footer: { alignItems: "center", marginTop: 36 },
     footerLine: { width: 38, height: 3, borderRadius: 5, marginBottom: 13 },
-    footerText: { fontSize: 10, fontWeight: "700", letterSpacing: 1.5 },
+    footerText: { fontSize: 12, fontWeight: "700", letterSpacing: 0.6 },
     footerSubtext: { fontSize: 11, marginTop: 5 },
   });
