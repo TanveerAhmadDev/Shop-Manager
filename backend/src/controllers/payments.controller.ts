@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { pool } from "../config/db.js";
 import type { PaymentMethod } from "../types/sales.types.js";
+import { parseClientDate } from "../utils/clientDate.js";
 
 const allowedMethods: PaymentMethod[] = [
   "cash",
@@ -27,6 +28,7 @@ export const addSalePayment = async (req: Request, res: Response) => {
       reference_number,
       notes,
       client_request_id,
+      payment_date,
     } = req.body;
 
     // ----------------------------------------
@@ -329,7 +331,9 @@ export const addSalePayment = async (req: Request, res: Response) => {
         notes,
         client_request_id
       )
-      VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7)
+      VALUES (
+        $1, $2, $3, $4, LEAST($8::timestamptz, NOW()), $5, $6, $7
+      )
       RETURNING *
       `,
       [
@@ -340,6 +344,7 @@ export const addSalePayment = async (req: Request, res: Response) => {
         cleanReference,
         cleanNotes,
         client_request_id || null,
+        parseClientDate(payment_date),
       ],
     );
 

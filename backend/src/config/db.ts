@@ -5,6 +5,10 @@ dotenv.config();
 
 const { Pool } = pg;
 
+// Return DATE columns as "YYYY-MM-DD". As a JavaScript Date they shift to the
+// previous day whenever the server is not running in UTC.
+pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+
 // Use DATABASE_URL in production (Neon).
 // Use individual DB variables during local development.
 const isProduction = process.env.NODE_ENV === "production";

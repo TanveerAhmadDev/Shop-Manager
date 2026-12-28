@@ -108,10 +108,13 @@ export const createSaleReturn = async (
       return;
     }
 
-    if (!["refund", "exchange"].includes(return_type)) {
+    // An exchange could be requested but never completed, which locked its
+    // items for good. Until exchanges are built, only refunds are accepted.
+    if (return_type !== "refund") {
       res.status(400).json({
         success: false,
-        message: "Return type must be refund or exchange.",
+        message:
+          "Exchanges are not available yet. Create a refund and a new sale instead.",
       });
       return;
     }
@@ -1459,5 +1462,55 @@ export const completeSaleReturn = async (
     });
   } finally {
     client.release();
+  }
+};
+
+// PATCH /api/v1/sales/returns/:returnId/cancel
+// Withdraw a pending return, so its items can be returned again later.
+export const cancelSaleReturn = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const result = await pool.query(
+      `WITH cancelled AS (
+         UPDATE sale_returns
+         SET status = 'cancelled',
+             updated_at = NOW()
+         WHERE id = $1
+           AND shop_id = $2
+           AND status = 'pending'
+         RETURNING id, return_number, status
+       ),
+       cancelled_items AS (
+         UPDATE sale_return_items
+         SET status = 'cancelled'
+         WHERE sale_return_id IN (SELECT id FROM cancelled)
+           AND status = 'pending'
+       )
+       SELECT * FROM cancelled`,
+      [req.params.returnId, req.user!.shopId],
+    );
+
+    if (result.rows.length === 0) {
+      res.status(409).json({
+        success: false,
+        message: "Only pending returns can be cancelled.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Return cancelled. Its items can be returned again.",
+      data: result.rows[0],
+    });
+  } catch (error) {
+    console.error("Cancel sale return error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to cancel the return.",
+    });
   }
 };

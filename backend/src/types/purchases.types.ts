@@ -19,6 +19,9 @@ export interface CreatePurchaseBody {
   id?: string;
   purchase_number?: string;
 
+  // First model number that is free on the device.
+  next_model_number?: number;
+
   purchase_date?: string;
   items: PurchaseItemInput[];
   transport_cost?: number;

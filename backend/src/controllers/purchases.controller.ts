@@ -449,8 +449,13 @@
 // };
 
 import type { Request, Response } from "express";
+import type { PoolClient } from "pg";
 import { pool } from "../config/db.js";
-import type { CreatePurchaseBody } from "../types/purchases.types.js";
+import type {
+  CreatePurchaseBody,
+  PurchaseInventoryInput,
+} from "../types/purchases.types.js";
+import { cleanModelCodePrefix } from "../utils/modelCodePrefix.js";
 
 // Convert rupees into paisa to avoid floating-point calculation errors.
 const toPaisa = (value: unknown): number => {
@@ -476,6 +481,65 @@ const isValidUUID = (value: unknown): value is string => {
   );
 };
 
+// Keep the model numbers made offline, except those already used by another
+// item of the shop. Those get the next free numbers.
+async function resolveModelNumbers(
+  client: PoolClient,
+  shopId: string,
+  prefix: string,
+  inventory: PurchaseInventoryInput[],
+  minimumNumber: number,
+): Promise<Map<string, string>> {
+  const requested = inventory.map((item) => ({
+    id: item.id,
+    modelNumber: item.model_number.trim(),
+  }));
+
+  const takenResult = await client.query<{ model_number: string }>(
+    `SELECT model_number
+     FROM inventory_items
+     WHERE shop_id = $1
+       AND model_number = ANY($2::text[])`,
+    [shopId, requested.map((item) => item.modelNumber)],
+  );
+  const taken = new Set(takenResult.rows.map((row) => row.model_number));
+
+  if (taken.size === 0) {
+    return new Map(requested.map((item) => [item.id, item.modelNumber]));
+  }
+
+  const highestResult = await client.query<{ highest: string }>(
+    `SELECT COALESCE(
+       MAX(SUBSTRING(model_number FROM '[0-9]+$')::BIGINT),
+       0
+     ) AS highest
+     FROM inventory_items
+     WHERE shop_id = $1
+       AND model_number ~ ('^' || $2 || '-[0-9]+$')`,
+    [shopId, prefix],
+  );
+
+  const ownNumbers = requested
+    .filter((item) => item.modelNumber.startsWith(`${prefix}-`))
+    .map((item) => Number(item.modelNumber.slice(prefix.length + 1)))
+    .filter(Number.isSafeInteger);
+
+  let next = Math.max(
+    Number(highestResult.rows[0].highest) + 1,
+    minimumNumber,
+    ...ownNumbers.map((value) => value + 1),
+  );
+
+  return new Map(
+    requested.map((item) => [
+      item.id,
+      taken.has(item.modelNumber)
+        ? `${prefix}-${String(next++).padStart(6, "0")}`
+        : item.modelNumber,
+    ]),
+  );
+}
+
 // POST /api/v1/purchases
 export const createPurchase = async (req: Request, res: Response) => {
   const body = req.body as CreatePurchaseBody;
@@ -490,6 +554,7 @@ export const createPurchase = async (req: Request, res: Response) => {
       purchase_number,
       purchase_date,
       items,
+      next_model_number,
       transport_cost = 0,
       other_cost = 0,
       notes,
@@ -663,13 +728,9 @@ export const createPurchase = async (req: Request, res: Response) => {
       throw new Error("SHOP_NOT_FOUND");
     }
 
-    const modelCodePrefix = String(
-      shopResult.rows[0].model_code_prefix || "SHOP",
-    ).toUpperCase();
-
-    if (!/^[A-Z0-9]{1,10}$/.test(modelCodePrefix)) {
-      throw new Error("INVALID_MODEL_PREFIX");
-    }
+    const modelCodePrefix = cleanModelCodePrefix(
+      shopResult.rows[0].model_code_prefix,
+    );
 
     // 6. Check whether this offline purchase was already synchronized.
     // This prevents duplicate records when the mobile app retries.
@@ -686,6 +747,17 @@ export const createPurchase = async (req: Request, res: Response) => {
       if (existingPurchase.rows.length > 0) {
         const existing = existingPurchase.rows[0];
 
+        // The app may have missed the first answer, so repeat the numbers.
+        const existingInventory = await client.query(
+          `
+          SELECT i.id, i.model_number
+          FROM inventory_items i
+          JOIN purchase_items pi ON pi.id = i.purchase_item_id
+          WHERE pi.purchase_id = $1
+          `,
+          [id],
+        );
+
         await client.query("COMMIT");
         transactionStarted = false;
 
@@ -697,6 +769,7 @@ export const createPurchase = async (req: Request, res: Response) => {
             purchase_id: existing.id,
             purchase_number: existing.purchase_number,
             purchase_date: existing.purchase_date,
+            inventory: existingInventory.rows,
           },
         });
       }
@@ -738,9 +811,11 @@ export const createPurchase = async (req: Request, res: Response) => {
       FROM products
       WHERE shop_id = $1
         AND id = ANY($2::uuid[])
-        AND is_active = TRUE
+        AND (is_active = TRUE OR $3)
       `,
-      [shopId, productIds],
+      // Stock bought offline has already arrived, even if the product
+      // was deactivated before the purchase was uploaded.
+      [shopId, productIds, isOfflineSync],
     );
 
     if (productsResult.rows.length !== productIds.length) {
@@ -751,10 +826,22 @@ export const createPurchase = async (req: Request, res: Response) => {
       productsResult.rows.map((product) => [product.id, product.product_name]),
     );
 
-    // 9. Generate or preserve purchase number.
+    // 9. Generate or preserve the purchase number. Two devices can pick the
+    // same number while offline, so a number that is taken gets replaced.
     let finalPurchaseNumber = purchase_number?.trim();
 
-    if (!isOfflineSync) {
+    const numberTaken =
+      isOfflineSync &&
+      (
+        await client.query(
+          `SELECT 1
+           FROM purchases
+           WHERE shop_id = $1 AND purchase_number = $2`,
+          [shopId, finalPurchaseNumber],
+        )
+      ).rows.length > 0;
+
+    if (!isOfflineSync || numberTaken) {
       const purchaseNumberResult = await client.query(
         `
         SELECT COALESCE(
@@ -835,6 +922,17 @@ export const createPurchase = async (req: Request, res: Response) => {
     }
 
     // 12. Insert purchase items and inventory.
+    // Model numbers made offline can clash with another device in the same way.
+    const modelNumbers = isOfflineSync
+      ? await resolveModelNumbers(
+          client,
+          shopId,
+          modelCodePrefix,
+          normalizedItems.flatMap((item) => item.inventory),
+          Number(next_model_number) || 1,
+        )
+      : new Map<string, string>();
+
     let remainingExtraPaisa = extraCostPaisa;
 
     const createdItems = [];
@@ -921,7 +1019,7 @@ export const createPurchase = async (req: Request, res: Response) => {
               shopId,
               item.productId,
               purchaseItemId,
-              inventoryItem.model_number.trim(),
+              modelNumbers.get(inventoryItem.id),
               formatMoney(landedUnitCostPaisa),
             ],
           );
@@ -1005,6 +1103,13 @@ export const createPurchase = async (req: Request, res: Response) => {
           0,
         ),
         items: createdItems,
+        // Final numbers, so the app can correct the ones it made offline.
+        ...(isOfflineSync && {
+          inventory: [...modelNumbers].map(([inventoryId, modelNumber]) => ({
+            id: inventoryId,
+            model_number: modelNumber,
+          })),
+        }),
       },
     });
   } catch (error) {
@@ -1084,10 +1189,6 @@ export const createPurchase = async (req: Request, res: Response) => {
       PRODUCT_NOT_FOUND: {
         status: 404,
         message: "One or more active products were not found in your shop.",
-      },
-      INVALID_MODEL_PREFIX: {
-        status: 400,
-        message: "Shop model-number prefix is invalid.",
       },
     };
 

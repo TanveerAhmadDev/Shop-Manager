@@ -219,7 +219,7 @@ export default function ProfitReportPage() {
               </h3>
 
               <p className="mt-1 text-xs text-muted-foreground">
-                Furniture items sold this month
+                Sold this month, minus returned items
               </p>
             </div>
 
@@ -240,7 +240,7 @@ export default function ProfitReportPage() {
               </h3>
 
               <p className="mt-1 text-xs text-muted-foreground">
-                {report.total_sales_count} sales recorded
+                {report.total_sales_count} sales recorded, after returns
               </p>
             </div>
 

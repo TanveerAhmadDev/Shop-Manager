@@ -43,6 +43,9 @@ interface UpdateExpenseResponse {
 function getDateForInput(date: string) {
   if (!date) return "";
 
+  // Already a plain date, such as 2026-12-31
+  if (date.length === 10) return date;
+
   const parsedDate = new Date(date);
 
   if (Number.isNaN(parsedDate.getTime())) {

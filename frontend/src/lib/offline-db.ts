@@ -35,6 +35,14 @@ export interface ProductUpdatePayload {
   color: string;
 }
 
+// Why the backend rejected a queued change.
+// Records with a failure are skipped until the user retries or discards them.
+export interface SyncFailure {
+  message: string;
+  status: number;
+  failedAt: number;
+}
+
 // A product update waiting to be synchronized.
 export interface PendingProductUpdate {
   key: string;
@@ -42,6 +50,7 @@ export interface PendingProductUpdate {
   productId: string;
   body: ProductUpdatePayload;
   queuedAt: number;
+  failure?: SyncFailure;
 }
 
 // Payment methods supported by the backend.
@@ -86,6 +95,7 @@ export interface SalePaymentPayload {
 // Keep this structure consistent with CreateSaleBody on the backend.
 export interface SalePayload {
   client_request_id: string;
+  sale_date?: string;
 
   customer_id?: string;
 
@@ -108,6 +118,7 @@ export interface PendingSale {
   clientRequestId: string;
   body: SalePayload;
   queuedAt: number;
+  failure?: SyncFailure;
 }
 
 // IndexedDB structure.
@@ -391,6 +402,45 @@ export async function deletePendingSale(key: string): Promise<void> {
   const db = await getOfflineDB();
 
   await db.delete("pending-sales", key);
+}
+
+// ----------------------------------------
+// REJECTED CHANGES
+// ----------------------------------------
+
+export type PendingStore = "pending-product-updates" | "pending-sales";
+
+// Set or clear the failure on a queued record.
+// queuedAt must still match, so a newer edit saved while the old one was
+// being sent is not marked as failed.
+export async function setPendingFailure(
+  storeName: PendingStore,
+  key: string,
+  queuedAt: number,
+  failure: SyncFailure | undefined,
+): Promise<void> {
+  const db = await getOfflineDB();
+
+  if (storeName === "pending-sales") {
+    const transaction = db.transaction("pending-sales", "readwrite");
+    const record = await transaction.store.get(key);
+
+    if (record && record.queuedAt === queuedAt) {
+      await transaction.store.put({ ...record, failure });
+    }
+
+    await transaction.done;
+    return;
+  }
+
+  const transaction = db.transaction("pending-product-updates", "readwrite");
+  const record = await transaction.store.get(key);
+
+  if (record && record.queuedAt === queuedAt) {
+    await transaction.store.put({ ...record, failure });
+  }
+
+  await transaction.done;
 }
 
 // ----------------------------------------

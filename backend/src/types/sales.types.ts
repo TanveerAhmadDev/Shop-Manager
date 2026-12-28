@@ -36,4 +36,7 @@ export interface CreateSaleBody {
   tax?: number;
   payment?: InitialPaymentInput;
   notes?: string;
+
+  // When the bill was made (ISO date). Defaults to now.
+  sale_date?: string;
 }

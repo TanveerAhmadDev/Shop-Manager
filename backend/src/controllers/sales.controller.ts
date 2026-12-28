@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 
 import { pool } from "../config/db.js";
 import type { CreateSaleBody, PaymentMethod } from "../types/sales.types.js";
+import { parseClientDate } from "../utils/clientDate.js";
 
 const paymentMethods: PaymentMethod[] = [
   "cash",
@@ -56,6 +57,7 @@ export const createSale = async (
       payment,
       notes,
       client_request_id,
+      sale_date,
     } = body;
 
     // ----------------------------------------
@@ -252,6 +254,9 @@ export const createSale = async (
     transactionStarted = true;
 
     const shopId = req.user!.shopId;
+
+    // Offline bills are uploaded later, so keep the time they were made.
+    const soldAt = parseClientDate(sale_date);
 
     // Lock shop to serialize sales and generate safe bill numbers.
     const shopResult = await client.query(
@@ -483,9 +488,13 @@ export const createSale = async (
            total_amount,
            notes,
            status,
-           client_request_id
+           client_request_id,
+           sale_date
          )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'completed', $9)
+       VALUES (
+         $1, $2, $3, $4, $5, $6, $7, $8, 'completed', $9,
+         LEAST($10::timestamptz, NOW())
+       )
        RETURNING id, sale_number, sale_date, total_amount`,
       [
         shopId,
@@ -497,6 +506,7 @@ export const createSale = async (
         (totalPaisa / 100).toFixed(2),
         notes?.trim() || null,
         client_request_id ?? null,
+        soldAt,
       ],
     );
 
@@ -576,7 +586,7 @@ export const createSale = async (
              reference_number,
              notes
            )
-         VALUES ($1, $2, $3, $4, NOW(), $5, $6)`,
+         VALUES ($1, $2, $3, $4, LEAST($7::timestamptz, NOW()), $5, $6)`,
         [
           shopId,
           sale.id,
@@ -584,6 +594,7 @@ export const createSale = async (
           payment!.payment_method,
           payment?.reference_number || null,
           payment?.notes || "Initial sale payment",
+          soldAt,
         ],
       );
     }

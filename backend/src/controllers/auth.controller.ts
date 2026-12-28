@@ -9,6 +9,7 @@ import {
   type UserRole,
 } from "../utils/jwt.js";
 import { createTrialSubscription } from "../utils/subscription.js";
+import { generateModelCodePrefix } from "../utils/modelCodePrefix.js";
 
 // REGISTER SHOP OWNER
 export const register = async (req: Request, res: Response): Promise<void> => {
@@ -70,10 +71,14 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
     // Create shop
     const shopResult = await client.query(
-      `INSERT INTO shops (shop_name, email)
-       VALUES ($1, $2)
+      `INSERT INTO shops (shop_name, email, model_code_prefix)
+       VALUES ($1, $2, $3)
        RETURNING id, shop_name`,
-      [shop_name.trim(), normalizedEmail],
+      [
+        shop_name.trim(),
+        normalizedEmail,
+        generateModelCodePrefix(shop_name),
+      ],
     );
 
     const shop = shopResult.rows[0];

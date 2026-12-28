@@ -10,6 +10,7 @@ import { addSalePayment } from "../controllers/payments.controller.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 import { authorizeRoles } from "../middlewares/authorize.middleware.js";
 import {
+  cancelSaleReturn,
   completeSaleReturn,
   createSaleReturn,
   getSaleReturnById,
@@ -83,6 +84,11 @@ router.post(
   "/returns/:returnId/complete",
   authorizeRoles("owner"),
   completeSaleReturn,
+);
+router.patch(
+  "/returns/:returnId/cancel",
+  authorizeRoles("owner"),
+  cancelSaleReturn,
 );
 router.post("/:saleId/returns", createSaleReturn);
 

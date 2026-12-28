@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Loader2 } from "lucide-react";
 
+import { useSubscriptionCheck } from "@/hooks/use-subscription-check";
 import { apiRequest } from "@/lib/api";
 import { toast } from "@/components/ui/toast";
 
@@ -35,6 +36,8 @@ const inputClass =
   "w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function NewExpensePage() {
+  useSubscriptionCheck();
+
   const router = useRouter();
 
   // Form fields

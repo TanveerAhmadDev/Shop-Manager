@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 
 import {
   getOfflineSession,
@@ -6,9 +6,32 @@ import {
   deletePendingProductUpdate,
   getPendingSales,
   deletePendingSale,
+  setPendingFailure,
+  type SyncFailure,
 } from "@/lib/offline-db";
 
+// Statuses meaning the backend refused this particular change.
+// Everything else (network, login, subscription, server errors) would affect
+// the whole queue, so the queue stops and is retried later.
+const REJECTED_STATUSES = [400, 404, 409, 413, 422];
+
+function getRejection(error: unknown): SyncFailure | null {
+  if (
+    !(error instanceof ApiError) ||
+    !REJECTED_STATUSES.includes(error.status)
+  ) {
+    return null;
+  }
+
+  return {
+    message: error.message,
+    status: error.status,
+    failedAt: Date.now(),
+  };
+}
+
 // Result returned after synchronization.
+// Remaining counts include only changes that will be retried automatically.
 export interface SyncResult {
   syncedProducts: number;
   remainingProducts: number;
@@ -52,6 +75,7 @@ export async function syncPendingChanges(shopId: string): Promise<SyncResult> {
 
       for (const update of pendingUpdates) {
         if (!navigator.onLine) break;
+        if (update.failure) continue;
 
         try {
           await apiRequest(`/products/${update.productId}`, {
@@ -69,6 +93,19 @@ export async function syncPendingChanges(shopId: string): Promise<SyncResult> {
             error,
           );
 
+          const failure = getRejection(error);
+
+          if (failure) {
+            // Set this update aside so it does not block the others.
+            await setPendingFailure(
+              "pending-product-updates",
+              update.key,
+              update.queuedAt,
+              failure,
+            );
+            continue;
+          }
+
           // Stop this queue and retry later.
           break;
         }
@@ -82,6 +119,7 @@ export async function syncPendingChanges(shopId: string): Promise<SyncResult> {
 
       for (const sale of pendingSales) {
         if (!navigator.onLine) break;
+        if (sale.failure) continue;
 
         try {
           // The original client_request_id is retained.
@@ -101,6 +139,19 @@ export async function syncPendingChanges(shopId: string): Promise<SyncResult> {
             error,
           );
 
+          const failure = getRejection(error);
+
+          if (failure) {
+            // Set this sale aside so it does not block the others.
+            await setPendingFailure(
+              "pending-sales",
+              sale.key,
+              sale.queuedAt,
+              failure,
+            );
+            continue;
+          }
+
           // Keep this sale and the remaining sales in IndexedDB.
           // They can be retried later.
           break;
@@ -114,8 +165,8 @@ export async function syncPendingChanges(shopId: string): Promise<SyncResult> {
       const remainingUpdates = await getPendingProductUpdates(shopId);
       const remainingSales = await getPendingSales(shopId);
 
-      result.remainingProducts = remainingUpdates.length;
-      result.remainingSales = remainingSales.length;
+      result.remainingProducts = remainingUpdates.filter((item) => !item.failure).length;
+      result.remainingSales = remainingSales.filter((item) => !item.failure).length;
 
       return result;
     } catch (error) {
@@ -125,8 +176,8 @@ export async function syncPendingChanges(shopId: string): Promise<SyncResult> {
       const remainingUpdates = await getPendingProductUpdates(shopId);
       const remainingSales = await getPendingSales(shopId);
 
-      result.remainingProducts = remainingUpdates.length;
-      result.remainingSales = remainingSales.length;
+      result.remainingProducts = remainingUpdates.filter((item) => !item.failure).length;
+      result.remainingSales = remainingSales.filter((item) => !item.failure).length;
 
       return result;
     }

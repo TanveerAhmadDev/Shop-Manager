@@ -251,7 +251,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
 
   const visibleNavigation = navigation.filter((item) => {
     if (user?.role === "helper") {
-      return !["/expenses", "/reports/profit", "/subscription"].includes(
+      return !["/expenses", "/reports", "/subscription"].includes(
         item.href,
       );
     }

@@ -246,7 +246,6 @@ export const getSuppliers = async (
       [shopId, search, searchValue, limit, offset],
     );
 
-    console.log(result.rows[0]);
 
     const total = countResult.rows[0].total;
 
@@ -530,8 +529,9 @@ export const deleteSupplier = async (
         AND NOT EXISTS (
           SELECT 1
           FROM purchases p
-          WHERE p.supplier_id = s.id
-            AND p.shop_id = s.shop_id
+          LEFT JOIN purchase_items pi ON pi.purchase_id = p.id
+          WHERE p.shop_id = s.shop_id
+            AND s.id IN (p.supplier_id, pi.supplier_id)
         )
       RETURNING s.id, s.supplier_name
       `,
@@ -547,8 +547,9 @@ export const deleteSupplier = async (
           EXISTS (
             SELECT 1
             FROM purchases p
-            WHERE p.supplier_id = s.id
-              AND p.shop_id = s.shop_id
+            LEFT JOIN purchase_items pi ON pi.purchase_id = p.id
+            WHERE p.shop_id = s.shop_id
+              AND s.id IN (p.supplier_id, pi.supplier_id)
           ) AS has_purchases
         FROM suppliers s
         WHERE s.id = $1

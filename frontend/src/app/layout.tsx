@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { LanguageProvider } from "@/context/language-context";
 import QueryProvider from "@/providers/query-provider";
 import PWARegister from "./pwa-register";
-import OfflineGuard from "@/components/offline-guard";
 import { Toaster } from "@/components/ui/toast";
 import { ThemeProvider } from "@/providers/theme-provider";
 import ThemeColor from "@/components/theme-color";
@@ -64,7 +63,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <ThemeColor />
           <LanguageProvider>
             <QueryProvider>
-              <OfflineGuard />
               <Toaster />
               {children}
               <PWARegister />

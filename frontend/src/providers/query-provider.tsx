@@ -14,6 +14,10 @@ export default function QueryProvider({
       new QueryClient({
         defaultOptions: {
           queries: {
+            // Run requests while offline too, so pages can fall back to
+            // their saved data instead of waiting for the connection.
+            networkMode: "always",
+
             // Keep data fresh for 1 minute.
             staleTime: 60 * 1000,
 

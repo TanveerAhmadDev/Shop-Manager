@@ -2,28 +2,11 @@ import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { pool } from "../config/db.js";
 import { createTrialSubscription } from "../utils/subscription.js";
+import { generateModelCodePrefix } from "../utils/modelCodePrefix.js";
 
 // Generate a prefix from the shop name.
 // Example: Mardan Furniture House -> MFH
 // Example: Al-Jannat Sons -> AJS
-function generateModelCodePrefix(shopName: string): string {
-  const words = shopName
-    .trim()
-    .split(/[\s-]+/)
-    .filter(Boolean);
-
-  if (words.length === 1) {
-    return words[0].slice(0, 3).toUpperCase();
-  }
-
-  return words
-    .map((word) => word[0])
-    .join("")
-    .slice(0, 10)
-    .toUpperCase();
-}
-
-// Create a new shop and its owner account.
 export const createShop = async (req: Request, res: Response) => {
   const { shop_name, phone, email, address, owner } = req.body;
 

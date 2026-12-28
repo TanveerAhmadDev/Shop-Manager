@@ -23,8 +23,6 @@ interface CreateSaleReturnResponse {
   };
 }
 
-type ReturnType = "refund" | "exchange";
-
 export default function CreateSaleReturn({
   saleId,
   items,
@@ -33,7 +31,6 @@ export default function CreateSaleReturn({
   onCreated,
 }: CreateSaleReturnProps) {
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
-  const [returnType, setReturnType] = useState<ReturnType>("refund");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -67,7 +64,7 @@ export default function CreateSaleReturn({
         {
           method: "POST",
           body: JSON.stringify({
-            return_type: returnType,
+            return_type: "refund",
             reason,
             items: selectedItems.map((id) => ({
               sale_item_id: id,
@@ -125,38 +122,6 @@ export default function CreateSaleReturn({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5 p-4 sm:p-5">
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-foreground">
-              {isUrdu ? "واپسی کی قسم" : "Return Type"}
-            </label>
-
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setReturnType("refund")}
-                className={`rounded-xl border p-3 text-sm font-semibold transition ${
-                  returnType === "refund"
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border text-muted-foreground hover:bg-muted"
-                }`}
-              >
-                {isUrdu ? "رقم واپس کریں" : "Refund"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setReturnType("exchange")}
-                className={`rounded-xl border p-3 text-sm font-semibold transition ${
-                  returnType === "exchange"
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border text-muted-foreground hover:bg-muted"
-                }`}
-              >
-                {isUrdu ? "تبدیل کریں" : "Exchange"}
-              </button>
-            </div>
-          </div>
-
           <div>
             <label className="mb-2 block text-sm font-semibold text-foreground">
               {isUrdu ? "واپس کیے جانے والے آئٹمز" : "Select Items to Return"}

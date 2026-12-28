@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { pool } from "../config/db.js";
+import { SALE_BALANCE_SQL } from "../utils/saleDetails.js";
 
 // Allowed values
 const expenseTypes = ["business", "personal"];
@@ -655,24 +656,10 @@ export const getExpenseSummary = async (
 
       monthly_due AS (
         SELECT
-          COALESCE(
-            SUM(
-              GREATEST(
-                s.total_amount - COALESCE(paid.total_paid, 0),
-                0
-              )
-            ),
-            0
-          ) AS outstanding_balance
+          COALESCE(SUM(${SALE_BALANCE_SQL}), 0) AS outstanding_balance
+
         FROM sales s
-        LEFT JOIN (
-          SELECT
-            sale_id,
-            SUM(amount) AS total_paid
-          FROM payments
-          WHERE shop_id = $1
-          GROUP BY sale_id
-        ) paid ON paid.sale_id = s.id
+
         WHERE s.shop_id = $1
           AND s.status <> 'cancelled'
           AND ($2::date IS NULL OR s.sale_date::date >= $2::date)

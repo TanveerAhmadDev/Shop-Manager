@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { pool } from "../config/db.js";
+import { SALE_BALANCE_SQL } from "../utils/saleDetails.js";
 
 const cleanOptionalText = (value: unknown): string | null => {
   if (value === undefined || value === null) return null;
@@ -74,7 +75,9 @@ export const createCustomer = async (req: Request, res: Response) => {
      phone = EXCLUDED.phone,
      email = EXCLUDED.email,
      address = EXCLUDED.address,
-     notes = EXCLUDED.notes
+     -- The mobile app does not send notes, so keep the saved ones.
+     notes = CASE WHEN $8 THEN EXCLUDED.notes ELSE customers.notes END,
+     updated_at = NOW()
    WHERE customers.shop_id = EXCLUDED.shop_id
    RETURNING
      id,
@@ -92,6 +95,7 @@ export const createCustomer = async (req: Request, res: Response) => {
         normalizedEmail,
         cleanOptionalText(address),
         cleanOptionalText(notes),
+        notes !== undefined,
       ],
     );
 
@@ -167,10 +171,7 @@ export const getCustomers = async (req: Request, res: Response) => {
          COALESCE(sales_summary.total_spent, 0) AS total_spent,
          COALESCE(sales_summary.total_paid, 0) AS total_paid,
 
-         (
-           COALESCE(sales_summary.total_spent, 0)
-           - COALESCE(sales_summary.total_paid, 0)
-         ) AS outstanding_balance
+         COALESCE(sales_summary.outstanding_balance, 0) AS outstanding_balance
 
        FROM customers c
 
@@ -178,6 +179,7 @@ export const getCustomers = async (req: Request, res: Response) => {
          SELECT
            COUNT(*)::int AS total_purchases,
            COALESCE(SUM(s.total_amount), 0) AS total_spent,
+           COALESCE(SUM(${SALE_BALANCE_SQL}), 0) AS outstanding_balance,
            COALESCE((
              SELECT SUM(pay.amount)
              FROM payments pay
@@ -257,10 +259,7 @@ export const getCustomerById = async (req: Request, res: Response) => {
          COALESCE(summary.total_spent, 0) AS total_spent,
          COALESCE(summary.total_paid, 0) AS total_paid,
 
-         (
-           COALESCE(summary.total_spent, 0)
-           - COALESCE(summary.total_paid, 0)
-         ) AS outstanding_balance
+         COALESCE(summary.outstanding_balance, 0) AS outstanding_balance
 
        FROM customers c
 
@@ -268,6 +267,7 @@ export const getCustomerById = async (req: Request, res: Response) => {
          SELECT
            COUNT(*)::int AS total_purchases,
            COALESCE(SUM(s.total_amount), 0) AS total_spent,
+           COALESCE(SUM(${SALE_BALANCE_SQL}), 0) AS outstanding_balance,
            COALESCE((
              SELECT SUM(pay.amount)
              FROM payments pay
@@ -496,7 +496,7 @@ export const getCustomerPurchases = async (req: Request, res: Response) => {
 
    CASE
   WHEN s.status = 'completed'
-  THEN s.total_amount - COALESCE(payment_summary.total_paid, 0)
+  THEN ${SALE_BALANCE_SQL}
   ELSE 0
 END AS outstanding_balance
 

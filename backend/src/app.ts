@@ -25,11 +25,14 @@ import subscriptionPaymentsRoutes from "./routes/subscription-payments.routes.js
 import systemAdminSubscriptionPaymentsRoutes from "./routes/system-admin-subscription-payments.routes.js";
 import shopRoutes from "./routes/shop.routes.js";
 import warrantyPoliciesRoutes from "./routes/warranty-policies.routes.js";
+import syncRoutes from "./routes/sync.routes.js";
+import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 
 const app = express();
 
 // Middleware
-app.use(express.json());
+// Large offline purchases include one entry per unit.
+app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
 const allowedOrigins = [
@@ -100,5 +103,9 @@ app.use(
 );
 app.use("/api/v1/shop", shopRoutes);
 app.use("/api/v1/warranty-policies", warrantyPoliciesRoutes);
+app.use("/api/v1/sync", syncRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;

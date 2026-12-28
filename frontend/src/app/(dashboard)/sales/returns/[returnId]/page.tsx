@@ -37,6 +37,7 @@ export default function SaleReturnDetailsPage() {
   const [error, setError] = useState("");
   const [savingInspection, setSavingInspection] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   const [conditions, setConditions] = useState<
     Record<string, ReturnItemCondition>
@@ -234,6 +235,30 @@ export default function SaleReturnDetailsPage() {
       alert(err instanceof Error ? err.message : "Failed to complete return.");
     } finally {
       setCompleting(false);
+    }
+  }
+
+  async function handleCancelReturn() {
+    const confirmed = window.confirm(
+      isUrdu
+        ? "کیا آپ یہ ریٹرن منسوخ کرنا چاہتے ہیں؟"
+        : "Cancel this return? Its items stay sold and can be returned again later.",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setCancelling(true);
+
+      await apiRequest(`/sales/returns/${returnId}/cancel`, {
+        method: "PATCH",
+      });
+
+      await fetchDetails();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to cancel return.");
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -566,7 +591,7 @@ export default function SaleReturnDetailsPage() {
             <div className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-600">
               {isUrdu
                 ? "ایکسچینج مکمل کرنے کا عمل اگلے مرحلے میں شامل ہوگا۔"
-                : "Exchange completion will be implemented in the next step."}
+                : "Exchanges cannot be completed yet. Cancel this return and create a refund instead."}
             </div>
           ) : (
             <>
@@ -663,6 +688,15 @@ export default function SaleReturnDetailsPage() {
               </button>
             </>
           )}
+
+          <button
+            type="button"
+            onClick={handleCancelReturn}
+            disabled={cancelling || completing}
+            className="w-full rounded-xl border border-border px-5 py-3 text-sm font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-50 sm:w-auto"
+          >
+            {isUrdu ? "ریٹرن منسوخ کریں" : "Cancel Return"}
+          </button>
         </section>
       )}
     </div>

@@ -205,11 +205,17 @@ export default function SubscriptionPage() {
         throw new Error(result.message || "Could not fetch subscription.");
       }
 
-      console.log("Subscription:", result.data.subscription);
+      const { subscription: saved } = result.data;
+      const endDate = new Date(saved.current_period_end ?? saved.trial_ends_at);
+
+      // The server keeps the status "trialing" or "active" after the end date.
+      const hasEnded =
+        ["trialing", "active"].includes(saved.status) && endDate < new Date();
 
       setSubscription({
-        ...result.data.subscription,
-        payments: result.data.subscription.payments ?? [],
+        ...saved,
+        status: hasEnded ? "expired" : saved.status,
+        payments: saved.payments ?? [],
       });
     } catch (err) {
       setError(
@@ -294,6 +300,13 @@ export default function SubscriptionPage() {
             </div>
 
             <h2 className="mt-4 text-xl font-bold">{statusLabel}</h2>
+
+            {subscription.status === "expired" && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Renew it to use sales, purchases and expenses again. Your data
+                is kept.
+              </p>
+            )}
           </div>
 
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">

@@ -33,7 +33,7 @@ export const getPendingSubscriptionPayments = async (
         owner.id AS owner_id,
         owner.full_name AS owner_name,
         owner.email AS owner_email,
-        owner.phone AS owner_phone
+        shop.phone AS owner_phone
 
       FROM subscription_payments payment
 
@@ -44,7 +44,7 @@ export const getPendingSubscriptionPayments = async (
         ON shop.id = subscription.shop_id
 
       LEFT JOIN LATERAL (
-        SELECT id, full_name, email, phone
+        SELECT id, full_name, email
         FROM users
         WHERE shop_id = shop.id
           AND role = 'owner'

@@ -9,12 +9,14 @@ import {
 
 import { authenticate } from "../middlewares/auth.middleware.js";
 import { authorizeRoles } from "../middlewares/authorize.middleware.js";
+import { requireActiveSubscription } from "../middlewares/require-active-subscription.middleware.js";
 import { cancelPurchase } from "../controllers/purchases.actions.controller.js";
 
 const router = Router();
 
 router.use(authenticate);
 router.use(authorizeRoles("owner", "helper"));
+router.use(requireActiveSubscription);
 
 // Create purchase
 router.post("/", createPurchase);

@@ -12,6 +12,10 @@ import type {
 
 interface SaleSubmissionBody {
   client_request_id: string;
+
+  // When the bill was made. Offline bills are uploaded later.
+  sale_date: string;
+
   customer_id?: string;
   customer?: {
     customer_name: string;
@@ -264,6 +268,7 @@ export function useSaleSubmission({
       // Build the backend payload.
       const body: SaleSubmissionBody = {
         client_request_id: clientRequestId,
+        sale_date: new Date().toISOString(),
 
         ...(customerMode === "existing"
           ? { customer_id: customerId }

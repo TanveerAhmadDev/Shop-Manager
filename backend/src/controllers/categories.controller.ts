@@ -14,7 +14,7 @@ export const getCategories = async (req: Request, res: Response) => {
 
     const result = await pool.query(
       `
-      SELECT id, name
+      SELECT id, name, description, created_at, updated_at
       FROM categories
       WHERE shop_id = $1
       ORDER BY name ASC

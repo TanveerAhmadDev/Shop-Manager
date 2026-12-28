@@ -6,10 +6,13 @@ import { ArrowLeft, FileSpreadsheet, FilePenLine } from "lucide-react";
 
 import ManualPurchaseForm from "../components/manual-purchase-form";
 import CsvPurchaseImport from "../components/csv-purchase-import";
+import { useSubscriptionCheck } from "@/hooks/use-subscription-check";
 
 type PurchaseMethod = "manual" | "csv";
 
 export default function NewPurchasePage() {
+  useSubscriptionCheck();
+
   const [method, setMethod] = useState<PurchaseMethod | null>(null);
 
   if (method === "manual") {
